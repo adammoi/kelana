@@ -1,0 +1,1407 @@
+[
+  {
+    "id": "kelana_tab_main",
+    "type": "tab",
+    "label": "KELANA Core Orchestrator",
+    "disabled": false,
+    "info": "Thin MQTT & REST API wiring delegating all logic to server/engine"
+  },
+  {
+    "id": "kelana_mqtt_broker",
+    "type": "mqtt-broker",
+    "name": "KELANA Mosquitto Local",
+    "broker": "127.0.0.1",
+    "port": "1883",
+    "clientid": "kelana-nodered-core",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "30",
+    "cleansession": true,
+    "autoUnsubscribe": true
+  },
+  {
+    "id": "mqtt_in_report",
+    "type": "mqtt in",
+    "z": "kelana_tab_main",
+    "name": "MQTT report",
+    "topic": "kelana/v1/dev/+/report",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "kelana_mqtt_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "fn_handle_report"
+      ]
+    ]
+  },
+  {
+    "id": "fn_handle_report",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Engine: processMqttReport",
+    "func": "const kelana = global.get('kelana');\nconst res = kelana.processMqttReport(msg.topic, msg.payload);\nif (!res.ok) {\n  node.warn('Invalid report on ' + msg.topic + ': ' + res.error);\n  return null;\n}\nif (!res.outbound || res.outbound.length === 0) return null;\nreturn [res.outbound.map(o => ({ topic: o.topic, payload: o.payload, qos: o.qos, retain: o.retain }))];",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 80,
+    "wires": [
+      [
+        "mqtt_out_core"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_in_pos",
+    "type": "mqtt in",
+    "z": "kelana_tab_main",
+    "name": "MQTT pos",
+    "topic": "kelana/v1/dev/+/pos",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "kelana_mqtt_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "x": 120,
+    "y": 150,
+    "wires": [
+      [
+        "fn_handle_pos"
+      ]
+    ]
+  },
+  {
+    "id": "fn_handle_pos",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Engine: processMqttPos",
+    "func": "const kelana = global.get('kelana');\nconst res = kelana.processMqttPos(msg.topic, msg.payload);\nif (!res.ok) {\n  node.warn('Invalid pos on ' + msg.topic + ': ' + res.error);\n  return null;\n}\nif (!res.outbound || res.outbound.length === 0) return null;\nreturn [res.outbound.map(o => ({ topic: o.topic, payload: o.payload, qos: o.qos, retain: o.retain }))];",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 370,
+    "y": 150,
+    "wires": [
+      [
+        "mqtt_out_core"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_in_status",
+    "type": "mqtt in",
+    "z": "kelana_tab_main",
+    "name": "MQTT status",
+    "topic": "kelana/v1/dev/+/status",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "kelana_mqtt_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "x": 130,
+    "y": 220,
+    "wires": [
+      [
+        "fn_handle_status"
+      ]
+    ]
+  },
+  {
+    "id": "fn_handle_status",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Engine: processMqttStatus",
+    "func": "const kelana = global.get('kelana');\nconst res = kelana.processMqttStatus(msg.topic, msg.payload);\nif (!res.ok) node.warn('Invalid status on ' + msg.topic + ': ' + res.error);\nreturn null;",
+    "outputs": 0,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 220,
+    "wires": []
+  },
+  {
+    "id": "mqtt_out_core",
+    "type": "mqtt out",
+    "z": "kelana_tab_main",
+    "name": "MQTT out (ack/alert/cmd)",
+    "topic": "",
+    "qos": "",
+    "retain": "",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "kelana_mqtt_broker",
+    "x": 670,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "inject_sweep",
+    "type": "inject",
+    "z": "kelana_tab_main",
+    "name": "Sweep Expired (5s)",
+    "props": [],
+    "repeat": "5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "2",
+    "topic": "",
+    "x": 150,
+    "y": 290,
+    "wires": [
+      [
+        "fn_sweep_expired"
+      ]
+    ]
+  },
+  {
+    "id": "fn_sweep_expired",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Engine: sweepExpired",
+    "func": "global.get('kelana').sweepExpired();\nreturn null;",
+    "outputs": 0,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 370,
+    "y": 290,
+    "wires": []
+  },
+  {
+    "id": "http_get_hazards",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "GET /api/hazards",
+    "url": "/api/hazards",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 140,
+    "y": 370,
+    "wires": [
+      [
+        "fn_get_hazards"
+      ]
+    ]
+  },
+  {
+    "id": "fn_get_hazards",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Get Hazards",
+    "func": "const kelana = global.get('kelana');\nmsg.payload = { ok: true, hazards: kelana.getHazards(msg.req.query || {}) };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 370,
+    "wires": [
+      [
+        "http_res_shared"
+      ]
+    ]
+  },
+  {
+    "id": "http_get_devices",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "GET /api/devices",
+    "url": "/api/devices",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 140,
+    "y": 430,
+    "wires": [
+      [
+        "fn_get_devices"
+      ]
+    ]
+  },
+  {
+    "id": "fn_get_devices",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Get Devices",
+    "func": "const kelana = global.get('kelana');\nmsg.payload = { ok: true, devices: kelana.getDevices() };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 430,
+    "wires": [
+      [
+        "http_res_shared"
+      ]
+    ]
+  },
+  {
+    "id": "http_get_metrics",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "GET /api/metrics",
+    "url": "/api/metrics",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 140,
+    "y": 490,
+    "wires": [
+      [
+        "fn_get_metrics"
+      ]
+    ]
+  },
+  {
+    "id": "fn_get_metrics",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Get Metrics",
+    "func": "const kelana = global.get('kelana');\nmsg.payload = { ok: true, metrics: kelana.getMetrics() };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 490,
+    "wires": [
+      [
+        "http_res_shared"
+      ]
+    ]
+  },
+  {
+    "id": "http_get_metrics_csv",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "GET /api/metrics/csv",
+    "url": "/api/metrics/csv",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 150,
+    "y": 550,
+    "wires": [
+      [
+        "fn_get_metrics_csv"
+      ]
+    ]
+  },
+  {
+    "id": "fn_get_metrics_csv",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Export Metrics CSV",
+    "func": "const kelana = global.get('kelana');\nmsg.headers = {\n  'Content-Type': 'text/csv; charset=utf-8',\n  'Content-Disposition': 'attachment; filename=\"kelana-metrics.csv\"'\n};\nmsg.payload = kelana.exportMetricsCsv();\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 550,
+    "wires": [
+      [
+        "http_res_shared"
+      ]
+    ]
+  },
+  {
+    "id": "http_post_report",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "POST /api/report",
+    "url": "/api/report",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 140,
+    "y": 610,
+    "wires": [
+      [
+        "fn_post_report"
+      ]
+    ]
+  },
+  {
+    "id": "fn_post_report",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Web Report (Token Auth)",
+    "func": "const expectedToken = global.get('webReportToken');\nconst providedToken = msg.req.headers['x-report-token'] || (msg.payload && msg.payload.token);\nif (providedToken !== expectedToken) {\n  msg.statusCode = 401;\n  msg.payload = { ok: false, error: 'Invalid web report token' };\n  return msg;\n}\nconst kelana = global.get('kelana');\nconst res = kelana.processWebReport(msg.payload);\nif (!res.ok) {\n  msg.statusCode = 400;\n  msg.payload = res;\n  return msg;\n}\nmsg.statusCode = 201;\nmsg.payload = res;\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 390,
+    "y": 610,
+    "wires": [
+      [
+        "http_res_shared"
+      ]
+    ]
+  },
+  {
+    "id": "http_post_admin_action",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "POST /api/hazards/:id/:action",
+    "url": "/api/hazards/:id/:action",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 180,
+    "y": 670,
+    "wires": [
+      [
+        "fn_admin_override"
+      ]
+    ]
+  },
+  {
+    "id": "fn_admin_override",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Admin Override (Basic Auth)",
+    "func": "const auth = msg.req.headers['authorization'] || '';\nconst expected = 'Basic ' + Buffer.from(global.get('adminUser') + ':' + global.get('adminPass')).toString('base64');\nif (auth !== expected) {\n  msg.statusCode = 401;\n  msg.headers = { 'WWW-Authenticate': 'Basic realm=\"KELANA Admin\"' };\n  msg.payload = { ok: false, error: 'Unauthorized admin credentials' };\n  return msg;\n}\nconst { id, action } = msg.req.params;\nconst res = global.get('kelana').adminOverrideHazard(id, action);\nmsg.statusCode = res.ok ? 200 : 400;\nmsg.payload = res;\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 670,
+    "wires": [
+      [
+        "http_res_shared"
+      ]
+    ]
+  },
+  {
+    "id": "http_post_device_cmd",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "POST /api/devices/:id/cmd",
+    "url": "/api/devices/:id/cmd",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 170,
+    "y": 730,
+    "wires": [
+      [
+        "fn_device_cmd"
+      ]
+    ]
+  },
+  {
+    "id": "fn_device_cmd",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Admin Device CMD",
+    "func": "const auth = msg.req.headers['authorization'] || '';\nconst expected = 'Basic ' + Buffer.from(global.get('adminUser') + ':' + global.get('adminPass')).toString('base64');\nif (auth !== expected) {\n  msg.statusCode = 401;\n  msg.payload = { ok: false, error: 'Unauthorized admin credentials' };\n  return [msg, null];\n}\nconst devId = msg.req.params.id;\nconst cmdPayload = Object.assign({ v: 1 }, msg.payload || {});\nconst mqttMsg = {\n  topic: 'kelana/v1/dev/' + devId + '/cmd',\n  payload: cmdPayload,\n  qos: 1,\n  retain: false\n};\nmsg.statusCode = 200;\nmsg.payload = { ok: true, sent: mqttMsg };\nreturn [msg, mqttMsg];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 730,
+    "wires": [
+      [
+        "http_res_shared"
+      ],
+      [
+        "mqtt_out_core"
+      ]
+    ]
+  },
+  {
+    "id": "http_res_shared",
+    "type": "http response",
+    "z": "kelana_tab_main",
+    "name": "HTTP Response",
+    "statusCode": "",
+    "headers": {},
+    "x": 720,
+    "y": 540,
+    "wires": []
+  },
+  {
+    "id": "kelana_gw_tab",
+    "type": "tab",
+    "label": "Device HTTP Gateway",
+    "disabled": false,
+    "info": "Menerima telemetri ESP32 via HTTPS + X-Api-Key dan meneruskannya ke MQTT lokal"
+  },
+  {
+    "id": "kelana_gw_alert_in",
+    "type": "mqtt in",
+    "z": "kelana_gw_tab",
+    "name": "Cache Latest Hints",
+    "topic": "kelana/v1/dev/+/alert",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "kelana_mqtt_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "x": 170,
+    "y": 80,
+    "wires": [
+      [
+        "kelana_gw_alert_store"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_gw_alert_store",
+    "type": "function",
+    "z": "kelana_gw_tab",
+    "name": "Simpan Hint per Device",
+    "func": "const parts = msg.topic.split('/');\nconst devId = parts[3];\nif (devId) {\n  const cache = global.get('kelanaDeviceHints') || {};\n  try {\n    cache[devId] = { alert: JSON.parse(msg.payload), updatedAt: Date.now() };\n    global.set('kelanaDeviceHints', cache);\n  } catch (e) {}\n}\nreturn null;",
+    "outputs": 0,
+    "x": 420,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "kelana_gw_http_in",
+    "type": "http in",
+    "z": "kelana_gw_tab",
+    "name": "POST /api/device/sync",
+    "url": "/api/device/sync",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 170,
+    "y": 200,
+    "wires": [
+      [
+        "kelana_gw_validate"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_gw_validate",
+    "type": "function",
+    "z": "kelana_gw_tab",
+    "name": "Auth API Key & Map to MQTT",
+    "func": "const expectedKey = env.get('DEVICE_API_KEY') || 'kelana-dev-2026';\nconst providedKey = (msg.req.headers['x-api-key'] || (msg.payload && msg.payload.api_key) || '').trim();\n\nif (!providedKey || providedKey !== expectedKey) {\n  msg.statusCode = 401;\n  msg.payload = { ok: false, error: 'Unauthorized: X-Api-Key tidak valid' };\n  return [null, msg];\n}\n\nconst b = msg.payload || {};\nconst devId = String(b.id || b.device_id || '').trim();\nif (!devId || typeof b.lat !== 'number' || typeof b.lon !== 'number') {\n  msg.statusCode = 400;\n  msg.payload = { ok: false, error: 'Field wajib: id, lat (number), lon (number)' };\n  return [null, msg];\n}\n\nconst now = Date.now();\nconst prefix = 'kelana/v1/dev/' + devId;\n\nconst statusMsg = {\n  topic: prefix + '/status',\n  qos: 1,\n  retain: true,\n  payload: JSON.stringify({\n    v: 1,\n    online: true,\n    rssi: typeof b.rssi === 'number' ? b.rssi : -65,\n    fw: String(b.fw || 'esp32-http-1.0'),\n    q: Number(b.q || 0),\n    sat: Number(b.sat || 8),\n    sim: false,\n    up: Number(b.up || Math.floor(now / 1000))\n  })\n};\n\nconst posMsg = {\n  topic: prefix + '/pos',\n  qos: 0,\n  retain: false,\n  payload: JSON.stringify({\n    v: 1,\n    id: devId,\n    lat: b.lat,\n    lon: b.lon,\n    hdg: typeof b.hdg === 'number' ? b.hdg : 0,\n    spd: typeof b.spd === 'number' ? b.spd : 0,\n    fix: b.fix !== false,\n    sim: false,\n    ts: now,\n    up: Number(b.up || 0)\n  })\n};\n\nnode.send([[statusMsg, posMsg], null]);\n\nconst allowedTypes = ['MACET', 'HUJAN', 'GENANGAN', 'POHON_TUMBANG', 'KECELAKAAN', 'HALANGAN', 'CLEAR'];\nconst repType = b.type ? String(b.type).toUpperCase().trim() : '';\nif (allowedTypes.includes(repType)) {\n  const reportMsg = {\n    topic: prefix + '/report',\n    qos: 1,\n    retain: false,\n    payload: JSON.stringify({\n      v: 1,\n      id: devId,\n      seq: Number(b.seq || Math.floor(now / 1000)),\n      type: repType,\n      lat: b.lat,\n      lon: b.lon,\n      hdg: typeof b.hdg === 'number' ? b.hdg : null,\n      spd: typeof b.spd === 'number' ? b.spd : 0,\n      rain: Boolean(b.rain || repType === 'HUJAN'),\n      sim: false,\n      q: Boolean(b.queued),\n      ts: now,\n      up: Number(b.up || 0)\n    })\n  };\n  node.send([[reportMsg], null]);\n}\n\nsetTimeout(() => {\n  const cache = global.get('kelanaDeviceHints') || {};\n  const entry = cache[devId];\n  const hint = (entry && (now - entry.updatedAt) < 30000)\n    ? entry.alert\n    : { v: 1, state: 'CLEAR' };\n\n  msg.statusCode = 200;\n  msg.payload = {\n    ok: true,\n    device_id: devId,\n    reported: allowedTypes.includes(repType) ? repType : null,\n    hint: hint\n  };\n  node.send([null, msg]);\n}, 120);\n\nreturn null;",
+    "outputs": 2,
+    "x": 440,
+    "y": 200,
+    "wires": [
+      [
+        "kelana_gw_mqtt_out"
+      ],
+      [
+        "kelana_gw_http_out"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_gw_mqtt_out",
+    "type": "mqtt out",
+    "z": "kelana_gw_tab",
+    "name": "Publish to Mosquitto",
+    "topic": "",
+    "qos": "",
+    "retain": "",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "kelana_mqtt_broker",
+    "x": 730,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "kelana_gw_http_out",
+    "type": "http response",
+    "z": "kelana_gw_tab",
+    "name": "JSON Response + Hint",
+    "statusCode": "",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "x": 740,
+    "y": 240,
+    "wires": []
+  },
+  {
+    "id": "kelana_admin_tab",
+    "type": "tab",
+    "label": "Admin Auth & Control",
+    "disabled": false
+  },
+  {
+    "id": "kelana_admin_login_in",
+    "type": "http in",
+    "z": "kelana_admin_tab",
+    "name": "POST Admin Login",
+    "url": "/api/admin/login",
+    "method": "post",
+    "upload": false,
+    "x": 160,
+    "y": 100,
+    "wires": [
+      [
+        "kelana_admin_login_fn"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_admin_login_fn",
+    "type": "function",
+    "z": "kelana_admin_tab",
+    "name": "Verify Admin Credentials",
+    "func": "const validUser = env.get('ADMIN_USER') || 'admin';\nconst validPass = env.get('ADMIN_PASS') || 'kelana2026';\nconst b = msg.payload || {};\nif (String(b.username || '').trim() === validUser && String(b.password || '') === validPass) {\n  msg.statusCode = 200;\n  msg.payload = { ok: true, user: validUser };\n} else {\n  msg.statusCode = 401;\n  msg.payload = { ok: false, error: 'Username atau password admin tidak sesuai' };\n}\nreturn msg;",
+    "outputs": 1,
+    "x": 410,
+    "y": 100,
+    "wires": [
+      [
+        "kelana_admin_http_out"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_admin_resolve_in",
+    "type": "http in",
+    "z": "kelana_admin_tab",
+    "name": "POST Admin Resolve",
+    "url": "/api/admin/resolve",
+    "method": "post",
+    "upload": false,
+    "x": 160,
+    "y": 180,
+    "wires": [
+      [
+        "kelana_admin_resolve_fn"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_admin_resolve_fn",
+    "type": "function",
+    "z": "kelana_admin_tab",
+    "name": "Send 2x CLEAR Votes",
+    "func": "const b = msg.payload || {};\nconst now = Date.now();\nconst voters = ['admin-01', 'admin-02'];\nconst mqttMsgs = voters.map((vid, idx) => ({\n  topic: 'kelana/v1/dev/' + vid + '/report',\n  qos: 1,\n  payload: JSON.stringify({\n    v: 1,\n    id: vid,\n    seq: now + idx,\n    type: 'CLEAR',\n    lat: Number(b.lat || -7.2758),\n    lon: Number(b.lon || 112.7937),\n    hdg: 0,\n    spd: 0,\n    rain: false,\n    sim: false,\n    q: false,\n    ts: now,\n    up: 100\n  })\n}));\nnode.send([mqttMsgs, null]);\nmsg.statusCode = 200;\nmsg.payload = { ok: true };\nreturn [null, msg];",
+    "outputs": 2,
+    "x": 410,
+    "y": 180,
+    "wires": [
+      [
+        "kelana_admin_mqtt_out"
+      ],
+      [
+        "kelana_admin_http_out"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_admin_mqtt_out",
+    "type": "mqtt out",
+    "z": "kelana_admin_tab",
+    "name": "Publish Admin CLEAR",
+    "broker": "kelana_mqtt_broker",
+    "x": 680,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "kelana_admin_http_out",
+    "type": "http response",
+    "z": "kelana_admin_tab",
+    "name": "Admin JSON Response",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "x": 680,
+    "y": 110,
+    "wires": []
+  },
+  {
+    "id": "tab_kelana_influx",
+    "type": "tab",
+    "label": "InfluxDB Historian",
+    "disabled": false
+  },
+  {
+    "id": "inf_m_rep",
+    "type": "mqtt in",
+    "z": "tab_kelana_influx",
+    "name": "MQTT Report",
+    "topic": "kelana/v1/dev/+/report",
+    "qos": "1",
+    "datatype": "auto-detect",
+    "broker": "kelana_mqtt_broker",
+    "x": 140,
+    "y": 80,
+    "wires": [
+      [
+        "inf_f_rep"
+      ]
+    ]
+  },
+  {
+    "id": "inf_f_rep",
+    "type": "function",
+    "z": "tab_kelana_influx",
+    "name": "road_incidents",
+    "func": "\nfunction escTag(v) { return String(v == null || v === \"\" ? \"unknown\" : v).trim().replace(/([ ,=])/g, \"\\\\$1\"); }\nfunction escStr(v) { return \"\"\" + String(v == null ? \"\" : v).replace(/\\\\/g, \"\\\\\\\\\").replace(/\"/g, \"\\\\\"\") + \"\"\"; }\nfunction getCorridor(lat, lon) {\n  if (typeof lat !== \"number\" || typeof lon !== \"number\") return \"Koridor_Kota\";\n  if (lon >= 112.775 && lat >= -7.295 && lat <= -7.255) return \"Koridor_Timur_Kampus\";\n  if (lon >= 112.770 && lat < -7.295) return \"Koridor_MERR_Selatan\";\n  if (lat >= -7.272 && lat <= -7.250 && lon >= 112.730 && lon <= 112.755) return \"Koridor_Pusat_Kota\";\n  if (lat < -7.290 && lon >= 112.725 && lon <= 112.750) return \"Koridor_Selatan\";\n  if (lon < 112.725 && lat >= -7.310) return \"Koridor_Barat\";\n  if (lat < -7.250) return \"Koridor_Utara_Pelabuhan\";\n  return \"Koridor_Kota\";\n}\nfunction haversineM(lat1, lon1, lat2, lon2) {\n  const R = 6371000, r = Math.PI / 180;\n  const dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;\n  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin(dLon/2)**2;\n  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));\n}\nlet p = typeof msg.payload === \"string\" ? JSON.parse(msg.payload) : msg.payload;\nif (!p || typeof p !== \"object\") return null;\nconst raw = String(p.type || \"HALANGAN\").toUpperCase().trim();\nif (raw === \"TEST\") return null;\nconst cat = (raw === \"HUJAN\" || raw === \"BANJIR\") ? \"GENANGAN\" : raw;\nconst dev = p.id || (msg.topic ? msg.topic.split(\"/\")[3] : \"unknown\");\nconst lat = Number(p.lat), lon = Number(p.lon);\nif (Number.isNaN(lat) || Number.isNaN(lon)) return null;\nconst now = Date.now();\nlet cache = (context.get(\"recent_incidents\") || []).filter(i => (now - i.ts) < 900000);\nlet status = \"PENDING\", trustPct = 50;\nif (cat === \"CLEAR\") {\n  status = \"CLEARED\"; trustPct = 0;\n  cache = cache.filter(i => haversineM(lat, lon, i.lat, i.lon) > 150);\n} else {\n  const match = cache.find(i => i.cat === cat && haversineM(lat, lon, i.lat, i.lon) <= 150);\n  if (match && match.dev !== dev) { status = \"CONFIRMED\"; trustPct = 100; match.ts = now; }\n  else if (!match) { cache.push({ cat, lat, lon, dev, ts: now }); }\n}\ncontext.set(\"recent_incidents\", cache);\nconst cor = getCorridor(lat, lon);\nconst ts = Number(p.ts) > 1e12 ? Math.floor(Number(p.ts)) : now;\nmsg.url = \"http://127.0.0.1:8086/api/v2/write?org=kelana&bucket=kelana_incidents&precision=ms\";\nmsg.headers = { \"Authorization\": \"Token 780138be69e136b9b8a899f31706e6a5c5c4b726b64a0b9c2530d0e88471c3c5\", \"Content-Type\": \"text/plain; charset=utf-8\" };\nmsg.payload = \"road_incidents,category=\" + escTag(cat) + \",status=\" + status + \",corridor=\" + escTag(cor) +\n  \",reporter_id=\" + escTag(dev) + \",is_sim=\" + (p.sim ? \"true\" : \"false\") +\n  \" lat=\" + lat + \",lon=\" + lon + \",heading=\" + Math.round(Number(p.hdg || 0)) + \"i,speed_kmh=\" + Number(p.spd || 0) +\n  \",rain_detected=\" + Boolean(p.rain) + \",trust_pct=\" + trustPct + \"i,address=\" + escStr(p.address || cor.replace(/_/g, \" \")) + \" \" + ts;\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 80,
+    "wires": [
+      [
+        "inf_w"
+      ]
+    ]
+  },
+  {
+    "id": "inf_m_pos",
+    "type": "mqtt in",
+    "z": "tab_kelana_influx",
+    "name": "MQTT Pos",
+    "topic": "kelana/v1/dev/+/pos",
+    "qos": "0",
+    "datatype": "auto-detect",
+    "broker": "kelana_mqtt_broker",
+    "x": 140,
+    "y": 140,
+    "wires": [
+      [
+        "inf_f_pos"
+      ]
+    ]
+  },
+  {
+    "id": "inf_f_pos",
+    "type": "function",
+    "z": "tab_kelana_influx",
+    "name": "node_telemetry",
+    "func": "\nfunction escTag(v) { return String(v == null || v === \"\" ? \"unknown\" : v).trim().replace(/([ ,=])/g, \"\\\\$1\"); }\nfunction escStr(v) { return \"\"\" + String(v == null ? \"\" : v).replace(/\\\\/g, \"\\\\\\\\\").replace(/\"/g, \"\\\\\"\") + \"\"\"; }\nfunction getCorridor(lat, lon) {\n  if (typeof lat !== \"number\" || typeof lon !== \"number\") return \"Koridor_Kota\";\n  if (lon >= 112.775 && lat >= -7.295 && lat <= -7.255) return \"Koridor_Timur_Kampus\";\n  if (lon >= 112.770 && lat < -7.295) return \"Koridor_MERR_Selatan\";\n  if (lat >= -7.272 && lat <= -7.250 && lon >= 112.730 && lon <= 112.755) return \"Koridor_Pusat_Kota\";\n  if (lat < -7.290 && lon >= 112.725 && lon <= 112.750) return \"Koridor_Selatan\";\n  if (lon < 112.725 && lat >= -7.310) return \"Koridor_Barat\";\n  if (lat < -7.250) return \"Koridor_Utara_Pelabuhan\";\n  return \"Koridor_Kota\";\n}\nfunction haversineM(lat1, lon1, lat2, lon2) {\n  const R = 6371000, r = Math.PI / 180;\n  const dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;\n  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin(dLon/2)**2;\n  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));\n}\nlet p = typeof msg.payload === \"string\" ? JSON.parse(msg.payload) : msg.payload;\nif (!p || typeof p !== \"object\") return null;\nconst dev = p.id || (msg.topic ? msg.topic.split(\"/\")[3] : \"unknown\");\nconst lat = Number(p.lat), lon = Number(p.lon);\nif (Number.isNaN(lat) || Number.isNaN(lon)) return null;\nconst cor = getCorridor(lat, lon);\nconst ts = Number(p.ts) > 1e12 ? Math.floor(Number(p.ts)) : Date.now();\nmsg.url = \"http://127.0.0.1:8086/api/v2/write?org=kelana&bucket=kelana_telemetry&precision=ms\";\nmsg.headers = { \"Authorization\": \"Token 780138be69e136b9b8a899f31706e6a5c5c4b726b64a0b9c2530d0e88471c3c5\", \"Content-Type\": \"text/plain; charset=utf-8\" };\nmsg.payload = \"node_telemetry,device_id=\" + escTag(dev) + \",corridor=\" + escTag(cor) + \",is_sim=\" + (p.sim ? \"true\" : \"false\") +\n  \" lat=\" + lat + \",lon=\" + lon + \",speed_kmh=\" + Number(p.spd || 0) + \",heading=\" + Math.round(Number(p.hdg || 0)) + \"i,gps_fix=\" + (p.fix !== false) + \" \" + ts;\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 140,
+    "wires": [
+      [
+        "inf_w"
+      ]
+    ]
+  },
+  {
+    "id": "inf_m_sta",
+    "type": "mqtt in",
+    "z": "tab_kelana_influx",
+    "name": "MQTT Status",
+    "topic": "kelana/v1/dev/+/status",
+    "qos": "1",
+    "datatype": "auto-detect",
+    "broker": "kelana_mqtt_broker",
+    "x": 140,
+    "y": 200,
+    "wires": [
+      [
+        "inf_f_sta"
+      ]
+    ]
+  },
+  {
+    "id": "inf_f_sta",
+    "type": "function",
+    "z": "tab_kelana_influx",
+    "name": "device_health",
+    "func": "\nfunction escTag(v) { return String(v == null || v === \"\" ? \"unknown\" : v).trim().replace(/([ ,=])/g, \"\\\\$1\"); }\nfunction escStr(v) { return \"\"\" + String(v == null ? \"\" : v).replace(/\\\\/g, \"\\\\\\\\\").replace(/\"/g, \"\\\\\"\") + \"\"\"; }\nfunction getCorridor(lat, lon) {\n  if (typeof lat !== \"number\" || typeof lon !== \"number\") return \"Koridor_Kota\";\n  if (lon >= 112.775 && lat >= -7.295 && lat <= -7.255) return \"Koridor_Timur_Kampus\";\n  if (lon >= 112.770 && lat < -7.295) return \"Koridor_MERR_Selatan\";\n  if (lat >= -7.272 && lat <= -7.250 && lon >= 112.730 && lon <= 112.755) return \"Koridor_Pusat_Kota\";\n  if (lat < -7.290 && lon >= 112.725 && lon <= 112.750) return \"Koridor_Selatan\";\n  if (lon < 112.725 && lat >= -7.310) return \"Koridor_Barat\";\n  if (lat < -7.250) return \"Koridor_Utara_Pelabuhan\";\n  return \"Koridor_Kota\";\n}\nfunction haversineM(lat1, lon1, lat2, lon2) {\n  const R = 6371000, r = Math.PI / 180;\n  const dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;\n  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin(dLon/2)**2;\n  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));\n}\nlet p = typeof msg.payload === \"string\" ? JSON.parse(msg.payload) : msg.payload;\nif (!p || typeof p !== \"object\") return null;\nconst dev = p.id || (msg.topic ? msg.topic.split(\"/\")[3] : \"unknown\");\nmsg.url = \"http://127.0.0.1:8086/api/v2/write?org=kelana&bucket=kelana_telemetry&precision=ms\";\nmsg.headers = { \"Authorization\": \"Token 780138be69e136b9b8a899f31706e6a5c5c4b726b64a0b9c2530d0e88471c3c5\", \"Content-Type\": \"text/plain; charset=utf-8\" };\nmsg.payload = \"device_health,device_id=\" + escTag(dev) + \",fw_version=\" + escTag(p.fw || \"1.0.0\") + \",is_sim=\" + (p.sim ? \"true\" : \"false\") +\n  \" online=\" + Boolean(p.online) + \",rssi_dbm=\" + Math.round(Number(p.rssi || -70)) + \"i,satellites=\" + Math.round(Number(p.sat || 0)) +\n  \"i,offline_queue=\" + Math.round(Number(p.q || 0)) + \"i,uptime_sec=\" + Math.round(Number(p.up || 0)) + \"i \" + Date.now();\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 200,
+    "wires": [
+      [
+        "inf_w"
+      ]
+    ]
+  },
+  {
+    "id": "inf_w",
+    "type": "http request",
+    "z": "tab_kelana_influx",
+    "name": "Influx Write",
+    "method": "POST",
+    "ret": "txt",
+    "x": 620,
+    "y": 140,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "inf_hi_in",
+    "type": "http in",
+    "z": "tab_kelana_influx",
+    "name": "GET incidents",
+    "url": "/api/history/incidents",
+    "method": "get",
+    "x": 150,
+    "y": 280,
+    "wires": [
+      [
+        "inf_hi_p"
+      ]
+    ]
+  },
+  {
+    "id": "inf_hi_p",
+    "type": "function",
+    "z": "tab_kelana_influx",
+    "name": "Flux Incidents",
+    "func": "\nconst q = (msg.req && msg.req.query) || {};\nconst ranges = [\"1h\",\"6h\",\"12h\",\"24h\",\"7d\",\"30d\",\"90d\",\"365d\"];\nconst range = ranges.includes(q.range) ? q.range : \"24h\";\nconst cats = [\"MACET\",\"GENANGAN\",\"POHON_TUMBANG\",\"KECELAKAAN\",\"HALANGAN\",\"CLEAR\"];\nconst cat = cats.includes(String(q.category || \"\").toUpperCase()) ? String(q.category).toUpperCase() : \"ALL\";\nconst statuses = [\"PENDING\",\"CONFIRMED\",\"CLEARED\"];\nconst st = statuses.includes(String(q.status || \"\").toUpperCase()) ? String(q.status).toUpperCase() : \"ALL\";\nconst limit = Math.min(500, Math.max(1, parseInt(q.limit || \"200\", 10) || 200));\nconst fCat = cat !== \"ALL\" ? \"  |> filter(fn: (r) => r.category == \\\"\" + cat + \"\\\")\\n\" : \"\";\nconst fSt = st !== \"ALL\" ? \"  |> filter(fn: (r) => r.status == \\\"\" + st + \"\\\")\\n\" : \"\";\nmsg._meta = { range, category: cat, status: st };\nmsg.url = \"http://127.0.0.1:8086/api/v2/query?org=kelana\";\nmsg.headers = { \"Authorization\": \"Token 780138be69e136b9b8a899f31706e6a5c5c4b726b64a0b9c2530d0e88471c3c5\", \"Content-Type\": \"application/vnd.flux\", \"Accept\": \"application/csv\" };\nmsg.payload = \"import \\\"influxdata/influxdb/schema\\\"\\nfrom(bucket: \\\"kelana_incidents\\\")\\n  |> range(start: -\" + range + \")\\n\" +\n  \"  |> filter(fn: (r) => r._measurement == \\\"road_incidents\\\")\\n\" + fCat + fSt +\n  \"  |> schema.fieldsAsCols()\\n  |> sort(columns: [\\\"_time\\\"], desc: true)\\n  |> limit(n: \" + limit + \")\";\nreturn msg;",
+    "outputs": 1,
+    "x": 370,
+    "y": 280,
+    "wires": [
+      [
+        "inf_hi_q"
+      ]
+    ]
+  },
+  {
+    "id": "inf_hi_q",
+    "type": "http request",
+    "z": "tab_kelana_influx",
+    "name": "Query",
+    "method": "POST",
+    "ret": "txt",
+    "x": 560,
+    "y": 280,
+    "wires": [
+      [
+        "inf_hi_o"
+      ]
+    ]
+  },
+  {
+    "id": "inf_hi_o",
+    "type": "function",
+    "z": "tab_kelana_influx",
+    "name": "JSON",
+    "func": "\nfunction parseCsv(txt) {\n  if (!txt || typeof txt !== \"string\") return [];\n  const lines = txt.split(/\\r?\\n/).filter(l => l && !l.startsWith(\"#\"));\n  if (lines.length < 2) return [];\n  const split = (line) => {\n    const out = []; let c = \"\", q = false;\n    for (let i = 0; i < line.length; i++) {\n      if (line[i] === \"\\\"\") { if (q && line[i+1] === \"\\\"\") { c += \"\\\"\"; i++; } else q = !q; }\n      else if (line[i] === \",\" && !q) { out.push(c); c = \"\"; }\n      else c += line[i];\n    }\n    out.push(c); return out;\n  };\n  const hdr = split(lines[0]);\n  return lines.slice(1).map(l => {\n    const vals = split(l);\n    if (vals[0] === \"result\") return null;\n    const o = {};\n    hdr.forEach((h, i) => {\n      if (!h || [\"result\",\"table\",\"_start\",\"_stop\",\"_measurement\"].includes(h)) return;\n      let v = vals[i];\n      if (v === undefined || v === \"\") return;\n      if (v === \"true\") v = true; else if (v === \"false\") v = false;\n      else if (!isNaN(Number(v)) && ![\"_time\",\"reporter_id\",\"device_id\"].includes(h)) v = Number(v);\n      o[h === \"_time\" ? \"time\" : h] = v;\n    });\n    return Object.keys(o).length ? o : null;\n  }).filter(Boolean);\n}\nconst items = parseCsv(msg.payload);\nmsg.statusCode = 200;\nmsg.headers = { \"Content-Type\": \"application/json\" };\nmsg.payload = { ok: true, meta: msg._meta || {}, count: items.length, items };\nreturn msg;",
+    "outputs": 1,
+    "x": 730,
+    "y": 280,
+    "wires": [
+      [
+        "inf_hi_r"
+      ]
+    ]
+  },
+  {
+    "id": "inf_hi_r",
+    "type": "http response",
+    "z": "tab_kelana_influx",
+    "name": "Resp",
+    "x": 890,
+    "y": 280,
+    "wires": []
+  },
+  {
+    "id": "inf_hs_in",
+    "type": "http in",
+    "z": "tab_kelana_influx",
+    "name": "GET stats",
+    "url": "/api/history/stats",
+    "method": "get",
+    "x": 150,
+    "y": 340,
+    "wires": [
+      [
+        "inf_hs_p"
+      ]
+    ]
+  },
+  {
+    "id": "inf_hs_p",
+    "type": "function",
+    "z": "tab_kelana_influx",
+    "name": "Flux Stats",
+    "func": "\nconst q = (msg.req && msg.req.query) || {};\nconst ranges = [\"1h\",\"6h\",\"12h\",\"24h\",\"7d\",\"30d\",\"90d\",\"365d\"];\nconst range = ranges.includes(q.range) ? q.range : \"24h\";\nmsg._meta = { range };\nmsg.url = \"http://127.0.0.1:8086/api/v2/query?org=kelana\";\nmsg.headers = { \"Authorization\": \"Token 780138be69e136b9b8a899f31706e6a5c5c4b726b64a0b9c2530d0e88471c3c5\", \"Content-Type\": \"application/vnd.flux\", \"Accept\": \"application/csv\" };\nmsg.payload = \"from(bucket: \\\"kelana_incidents\\\")\\n  |> range(start: -\" + range + \")\\n\" +\n  \"  |> filter(fn: (r) => r._measurement == \\\"road_incidents\\\" and r._field == \\\"trust_pct\\\")\\n\" +\n  \"  |> group(columns: [\\\"category\\\", \\\"status\\\", \\\"corridor\\\", \\\"is_sim\\\"])\\n  |> count()\";\nreturn msg;",
+    "outputs": 1,
+    "x": 370,
+    "y": 340,
+    "wires": [
+      [
+        "inf_hs_q"
+      ]
+    ]
+  },
+  {
+    "id": "inf_hs_q",
+    "type": "http request",
+    "z": "tab_kelana_influx",
+    "name": "Query",
+    "method": "POST",
+    "ret": "txt",
+    "x": 560,
+    "y": 340,
+    "wires": [
+      [
+        "inf_hs_o"
+      ]
+    ]
+  },
+  {
+    "id": "inf_hs_o",
+    "type": "function",
+    "z": "tab_kelana_influx",
+    "name": "JSON",
+    "func": "\nfunction parseCsv(txt) {\n  if (!txt || typeof txt !== \"string\") return [];\n  const lines = txt.split(/\\r?\\n/).filter(l => l && !l.startsWith(\"#\"));\n  if (lines.length < 2) return [];\n  const split = (line) => {\n    const out = []; let c = \"\", q = false;\n    for (let i = 0; i < line.length; i++) {\n      if (line[i] === \"\\\"\") { if (q && line[i+1] === \"\\\"\") { c += \"\\\"\"; i++; } else q = !q; }\n      else if (line[i] === \",\" && !q) { out.push(c); c = \"\"; }\n      else c += line[i];\n    }\n    out.push(c); return out;\n  };\n  const hdr = split(lines[0]);\n  return lines.slice(1).map(l => {\n    const vals = split(l);\n    if (vals[0] === \"result\") return null;\n    const o = {};\n    hdr.forEach((h, i) => {\n      if (!h || [\"result\",\"table\",\"_start\",\"_stop\",\"_measurement\"].includes(h)) return;\n      let v = vals[i];\n      if (v === undefined || v === \"\") return;\n      if (v === \"true\") v = true; else if (v === \"false\") v = false;\n      else if (!isNaN(Number(v)) && ![\"_time\",\"reporter_id\",\"device_id\"].includes(h)) v = Number(v);\n      o[h === \"_time\" ? \"time\" : h] = v;\n    });\n    return Object.keys(o).length ? o : null;\n  }).filter(Boolean);\n}\nconst rows = parseCsv(msg.payload);\nconst byCategory = {}, byStatus = {}, byCorridor = {};\nlet totalEvents = 0, simEvents = 0, hardwareEvents = 0;\nfor (const r of rows) {\n  const c = Number(r._value || 0);\n  totalEvents += c;\n  if (r.is_sim === true || r.is_sim === \"true\") simEvents += c; else hardwareEvents += c;\n  byCategory[r.category || \"LAINNYA\"] = (byCategory[r.category || \"LAINNYA\"] || 0) + c;\n  byStatus[r.status || \"PENDING\"] = (byStatus[r.status || \"PENDING\"] || 0) + c;\n  byCorridor[r.corridor || \"Koridor_Kota\"] = (byCorridor[r.corridor || \"Koridor_Kota\"] || 0) + c;\n}\nmsg.statusCode = 200;\nmsg.headers = { \"Content-Type\": \"application/json\" };\nmsg.payload = { ok: true, range: (msg._meta && msg._meta.range) || \"24h\", totalEvents, hardwareEvents, simEvents, byCategory, byStatus, byCorridor };\nreturn msg;",
+    "outputs": 1,
+    "x": 730,
+    "y": 340,
+    "wires": [
+      [
+        "inf_hs_r"
+      ]
+    ]
+  },
+  {
+    "id": "inf_hs_r",
+    "type": "http response",
+    "z": "tab_kelana_influx",
+    "name": "Resp",
+    "x": 890,
+    "y": 340,
+    "wires": []
+  },
+  {
+    "id": "kelana_sim_get",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "GET Sim Status",
+    "url": "/api/admin/simulator",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 80,
+    "wires": [
+      [
+        "kelana_sim_prep_get"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sim_post",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "POST Sim Toggle",
+    "url": "/api/admin/simulator",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 140,
+    "wires": [
+      [
+        "kelana_sim_prep_post"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sim_prep_get",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Prep Status",
+    "func": "msg.payload = \"status\"; return msg;",
+    "outputs": 1,
+    "x": 350,
+    "y": 80,
+    "wires": [
+      [
+        "kelana_sim_exec"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sim_prep_post",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Prep Toggle",
+    "func": "const a = String((msg.payload && msg.payload.action) || \"\").toLowerCase();\nif (a !== \"start\" && a !== \"stop\") { msg.statusCode = 400; msg.payload = { ok: false, error: \"Action harus start/stop\" }; return [null, msg]; }\nmsg.payload = a; return [msg, null];",
+    "outputs": 2,
+    "x": 350,
+    "y": 140,
+    "wires": [
+      [
+        "kelana_sim_exec"
+      ],
+      [
+        "kelana_sim_res"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sim_exec",
+    "type": "exec",
+    "z": "kelana_tab_main",
+    "command": "sudo /opt/kelana/tools/simulator/sim-control.sh",
+    "addpay": "payload",
+    "append": "",
+    "useSpawn": "false",
+    "timer": "10",
+    "winHide": false,
+    "oldrc": false,
+    "name": "Sim Control",
+    "x": 550,
+    "y": 110,
+    "wires": [
+      [
+        "kelana_sim_fmt"
+      ],
+      [
+        "kelana_sim_fmt"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "kelana_sim_fmt",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Format JSON",
+    "func": "try { msg.payload = JSON.parse(String(msg.payload || \"\").trim()); } catch (e) { msg.payload = { ok: false, running: false }; }\nmsg.headers = { \"Content-Type\": \"application/json\" }; return msg;",
+    "outputs": 1,
+    "x": 730,
+    "y": 110,
+    "wires": [
+      [
+        "kelana_sim_res"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sim_res",
+    "type": "http response",
+    "z": "kelana_tab_main",
+    "name": "Sim HTTP Out",
+    "statusCode": "",
+    "headers": {},
+    "x": 910,
+    "y": 110,
+    "wires": []
+  },
+  {
+    "id": "kelana_sync_scen_get",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "GET Scenarios",
+    "url": "/api/admin/scenarios",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 150,
+    "y": 40,
+    "wires": [
+      [
+        "kelana_sync_scen_list"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sync_scen_list",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Read Scenarios",
+    "func": "const fs = global.get(\"fs\") || require(\"fs\");\nconst raw = JSON.parse(fs.readFileSync(\"/opt/kelana/server/scenarios.json\", \"utf8\"));\nconst list = Object.entries(raw.scenarios || {}).map(([id, s]) => ({ id, label: s.label, nodeCount: (s.nodes || []).length, physicalDevices: Object.keys(s.physical_cmd || {}) }));\nmsg.headers = { \"Content-Type\": \"application/json\" };\nmsg.payload = { ok: true, activeScenario: flow.get(\"activeScenarioId\") || \"\", scenarios: list };\nreturn msg;",
+    "outputs": 1,
+    "x": 370,
+    "y": 40,
+    "wires": [
+      [
+        "kelana_sync_http_out"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sync_scen_start",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "POST Scenario Start",
+    "url": "/api/admin/scenarios/:id/start",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 95,
+    "wires": [
+      [
+        "kelana_sync_scen_prep"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sync_scen_prep",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Prepare Scenario & Fast Reply",
+    "func": "const fs = global.get(\"fs\") || require(\"fs\");\nconst id = msg.req.params.id;\nconst raw = JSON.parse(fs.readFileSync(\"/opt/kelana/server/scenarios.json\", \"utf8\"));\nconst scen = raw.scenarios && raw.scenarios[id];\nif (!scen) {\n  msg.statusCode = 404;\n  msg.headers = { \"Content-Type\": \"application/json\" };\n  msg.payload = { ok: false, error: \"Skenario tidak ditemukan\" };\n  return [null, null, msg];\n}\nif (scen.config_override) {\n  let cfg = flow.get(\"runtimeConfig\") || {\n    alert: { nearRadiusM: 400, nearConeDeg: 45, earlyRadiusM: 400, earlyConeDeg: 30, earlyTypes: [\"MACET\",\"GENANGAN\",\"HUJAN\"], sameDirTolDeg: 60, heartbeatMs: 15000 },\n    aggregation: { mergeRadiusM: 50, clearRadiusM: 100, clearVotes: 2, confirmThreshold: 2.0, weights: { device: 1.0, sim: 1.0, web: 0.5, rainBonus: 0.5 } },\n    ttl: { scale: 0.05, minutes: { MACET: 20, HUJAN: 30, HALANGAN: 45, GENANGAN: 60 } }\n  };\n  if (scen.config_override.alert) Object.assign(cfg.alert, scen.config_override.alert);\n  if (scen.config_override.ttl) Object.assign(cfg.ttl, scen.config_override.ttl);\n  flow.set(\"runtimeConfig\", cfg);\n}\nconst cmdMsgs = [];\nfor (const [devId, cfg] of Object.entries(scen.physical_cmd || {})) {\n  const pts = (raw.tracks && raw.tracks[cfg.track]) || [];\n  cmdMsgs.push({\n    topic: `kelana/v1/dev/${devId}/cmd`,\n    qos: 1,\n    retain: false,\n    payload: JSON.stringify({ v: 1, sim: !!cfg.sim, track: cfg.track, speed_kmh: cfg.speed_kmh || 30, start_m: cfg.start_m || 0, loop: true, pts })\n  });\n}\nconst activeTracks = Object.values(scen.physical_cmd || {}).map(c => raw.tracks[c.track]).filter(Boolean);\nconst simTracks = (scen.nodes || []).map(n => raw.tracks[n.track]).filter(Boolean);\nconst allTracks = activeTracks.length ? activeTracks : simTracks;\nflow.set(\"activeTrackPts\", allTracks);\nflow.set(\"activeScenarioId\", id);\nflow.set(\"activeScenarioLabel\", scen.label || id);\n\nconst httpResp = {\n  headers: { \"Content-Type\": \"application/json\" },\n  payload: {\n    ok: true,\n    running: true,\n    scenario: id,\n    label: scen.label || id,\n    nodeCount: (scen.nodes || []).length,\n    physicalDevices: Object.keys(scen.physical_cmd || {}),\n    activeTracks: allTracks\n  }\n};\nconst execMsg = { payload: `start ${id}` };\nreturn [execMsg, cmdMsgs.length ? [cmdMsgs] : null, httpResp];",
+    "outputs": 3,
+    "x": 410,
+    "y": 95,
+    "wires": [
+      [
+        "kelana_sync_sim_exec"
+      ],
+      [
+        "kelana_sync_mqtt_out"
+      ],
+      [
+        "kelana_sync_http_out"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sync_scen_stop",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "POST Scenario Stop",
+    "url": "/api/admin/scenarios/stop",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 150,
+    "wires": [
+      [
+        "kelana_sync_scen_stop_fn"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sync_scen_stop_fn",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Stop Sim & Fast Reply",
+    "func": "const fs = global.get(\"fs\") || require(\"fs\");\nconst raw = JSON.parse(fs.readFileSync(\"/opt/kelana/server/scenarios.json\", \"utf8\"));\nconst devIds = new Set();\nObject.values(raw.scenarios || {}).forEach(s => Object.keys(s.physical_cmd || {}).forEach(d => devIds.add(d)));\nconst cmdMsgs = Array.from(devIds).map(devId => ({\n  topic: `kelana/v1/dev/${devId}/cmd`,\n  qos: 1,\n  retain: false,\n  payload: JSON.stringify({ v: 1, sim: false })\n}));\nflow.set(\"activeTrackPts\", []);\nflow.set(\"activeScenarioId\", \"\");\nflow.set(\"activeScenarioLabel\", \"\");\nconst httpResp = {\n  headers: { \"Content-Type\": \"application/json\" },\n  payload: { ok: true, running: false, scenario: \"\", activeTracks: [] }\n};\nreturn [{ payload: \"stop\" }, cmdMsgs.length ? [cmdMsgs] : null, httpResp];",
+    "outputs": 3,
+    "x": 410,
+    "y": 150,
+    "wires": [
+      [
+        "kelana_sync_sim_exec"
+      ],
+      [
+        "kelana_sync_mqtt_out"
+      ],
+      [
+        "kelana_sync_http_out"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sync_sim_exec",
+    "type": "exec",
+    "z": "kelana_tab_main",
+    "command": "sudo /opt/kelana/tools/simulator/sim-control.sh",
+    "addpay": "payload",
+    "append": "",
+    "useSpawn": "false",
+    "timer": "8",
+    "winHide": false,
+    "oldrc": false,
+    "name": "Async Sim Control",
+    "x": 670,
+    "y": 95,
+    "wires": [
+      [],
+      [],
+      []
+    ]
+  },
+  {
+    "id": "kelana_sync_cfg_get",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "GET Runtime Config",
+    "url": "/api/admin/config",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 210,
+    "wires": [
+      [
+        "kelana_sync_cfg_fn"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sync_cfg_patch",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "PATCH Runtime Config",
+    "url": "/api/admin/config",
+    "method": "patch",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 170,
+    "y": 255,
+    "wires": [
+      [
+        "kelana_sync_cfg_fn"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sync_cfg_fn",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Runtime Config Store",
+    "func": "let cfg = flow.get(\"runtimeConfig\") || {\n  alert: { nearRadiusM: 400, nearConeDeg: 45, earlyRadiusM: 400, earlyConeDeg: 30, earlyTypes: [\"MACET\",\"GENANGAN\",\"HUJAN\"], sameDirTolDeg: 60, heartbeatMs: 15000 },\n  aggregation: { mergeRadiusM: 50, clearRadiusM: 100, clearVotes: 2, confirmThreshold: 2.0, weights: { device: 1.0, sim: 1.0, web: 0.5, rainBonus: 0.5 } },\n  ttl: { scale: 0.05, minutes: { MACET: 20, HUJAN: 30, HALANGAN: 45, GENANGAN: 60 } }\n};\nif (msg.req.method === \"PATCH\" && msg.payload && typeof msg.payload === \"object\") {\n  if (msg.payload.alert) Object.assign(cfg.alert, msg.payload.alert);\n  if (msg.payload.aggregation) Object.assign(cfg.aggregation, msg.payload.aggregation);\n  if (msg.payload.ttl) Object.assign(cfg.ttl, msg.payload.ttl);\n  flow.set(\"runtimeConfig\", cfg);\n}\nmsg.headers = { \"Content-Type\": \"application/json\" };\nmsg.payload = { ok: true, config: cfg };\nreturn msg;",
+    "outputs": 1,
+    "x": 430,
+    "y": 230,
+    "wires": [
+      [
+        "kelana_sync_http_out"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_sync_http_out",
+    "type": "http response",
+    "z": "kelana_tab_main",
+    "name": "Sync HTTP Out",
+    "statusCode": "",
+    "headers": {},
+    "x": 720,
+    "y": 210,
+    "wires": []
+  },
+  {
+    "id": "kelana_sync_mqtt_out",
+    "type": "mqtt out",
+    "z": "kelana_tab_main",
+    "name": "Publish ESP32 CMD",
+    "topic": "",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "corresp": "",
+    "expiry": "",
+    "broker": "kelana_mqtt_broker",
+    "x": 670,
+    "y": 150,
+    "wires": []
+  },
+  {
+    "id": "kelana_v88_confirm_in",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "POST Hazard Confirm",
+    "url": "/api/hazards/:id/confirm",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 320,
+    "wires": [
+      [
+        "kelana_v88_confirm_fn"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_v88_confirm_fn",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Confirm Hazard & Trust 100%",
+    "func": "const rawId = decodeURIComponent(msg.req.params.id || \"\");\nconst body = (msg.payload && typeof msg.payload === \"object\") ? msg.payload : {};\nconst targetLat = Number(body.lat);\nconst targetLon = Number(body.lon);\n\nlet hazards = flow.get(\"hazards\") || global.get(\"hazards\") || [];\nlet updated = false;\n\nfor (let h of hazards) {\n  const sameId = rawId && (String(h.hid || \"\") === rawId || String(h.id || \"\") === rawId);\n  const sameCoord = !isNaN(targetLat) && !isNaN(targetLon) &&\n    Math.abs(Number(h.lat) - targetLat) < 0.0008 &&\n    Math.abs(Number(h.lon) - targetLon) < 0.0008;\n  if (sameId || sameCoord) {\n    h.sources = Math.max(Number(h.sources || h.n || 1) + 1, 2);\n    h.n = h.sources;\n    h.score = Math.max(Number(h.score || 1.0) + 1.0, 2.0);\n    h.state = \"CONFIRMED\";\n    h.trust_pct = 100;\n    h.updated_at = Date.now();\n    updated = true;\n    break;\n  }\n}\n\nflow.set(\"hazards\", hazards);\nglobal.set(\"hazards\", hazards);\n\nmsg.headers = { \"Content-Type\": \"application/json\" };\nmsg.payload = { ok: true, confirmed: updated, totalHazards: hazards.length };\nreturn msg;",
+    "outputs": 1,
+    "x": 420,
+    "y": 320,
+    "wires": [
+      [
+        "kelana_v88_http_out"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_v88_scen_rain_in",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "Hook Scenario Rain",
+    "url": "/api/admin/scenarios/:id/start",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 370,
+    "wires": [
+      [
+        "kelana_v88_scen_rain_fn"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_v88_scen_rain_fn",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Inject Rain Telemetry",
+    "func": "const id = msg.req.params.id;\nlet hazards = flow.get(\"hazards\") || global.get(\"hazards\") || [];\nconst now = Date.now();\n\nif (id === \"s2_hujan_clear\" || id === \"s4_skala_surabaya\") {\n  const rainPoints = [\n    { hid: \"rain_merr_sukolilo\", type: \"HUJAN\", lat: -7.2835, lon: 112.7842, reporter_id: \"sim-rain-01\", score: 1.5, sources: 2, state: \"CONFIRMED\", rain_sensor: true, updated_at: now },\n    { hid: \"genangan_merr_01\", type: \"GENANGAN\", lat: -7.2898, lon: 112.7825, reporter_id: \"sim-rain-02\", score: 2.0, sources: 2, state: \"CONFIRMED\", rain_sensor: true, updated_at: now }\n  ];\n  for (const rp of rainPoints) {\n    const idx = hazards.findIndex(x => x.hid === rp.hid);\n    if (idx >= 0) hazards[idx] = rp; else hazards.push(rp);\n  }\n  flow.set(\"hazards\", hazards);\n  global.set(\"hazards\", hazards);\n}\nreturn null;",
+    "outputs": 1,
+    "x": 420,
+    "y": 370,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "kelana_v88_intel_in",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "GET Route Intelligence",
+    "url": "/api/intelligence/routes",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 420,
+    "wires": [
+      [
+        "kelana_v88_intel_fn"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_v88_intel_fn",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Build Node Route Profiles",
+    "func": "const hazards = flow.get(\"hazards\") || global.get(\"hazards\") || [];\nconst devices = flow.get(\"devices\") || global.get(\"devices\") || [];\nlet profiles = flow.get(\"nodeRouteProfiles\") || {};\n\nfor (const h of hazards) {\n  const rep = String(h.reporter_id || \"node-unknown\");\n  const seg = `${Number(h.lat || -7.27).toFixed(3)}_${Number(h.lon || 112.78).toFixed(3)}`;\n  const hour = new Date(h.updated_at || Date.now()).getHours();\n  const key = `${rep}::${seg}::${hour}`;\n  if (!profiles[key]) {\n    profiles[key] = { device_id: rep, segment: seg, lat: Number(h.lat), lon: Number(h.lon), hour, category: h.type || \"MACET\", count: 0, reputation: 1.0 };\n  }\n  profiles[key].count = Math.min(profiles[key].count + 1, 50);\n  if (String(h.state).toUpperCase() === \"CONFIRMED\") {\n    profiles[key].reputation = Math.min(1.2, Number((profiles[key].reputation + 0.02).toFixed(2)));\n  }\n}\nflow.set(\"nodeRouteProfiles\", profiles);\n\nconst advisories = Object.values(profiles)\n  .filter(p => p.count >= 1)\n  .sort((a, b) => b.count - a.count)\n  .slice(0, 12)\n  .map(p => ({\n    device_id: p.device_id,\n    segment: p.segment,\n    lat: p.lat,\n    lon: p.lon,\n    hour_window: `${String(p.hour).padStart(2, \"0\")}:00 - ${String((p.hour + 1) % 24).padStart(2, \"0\")}:00`,\n    category: p.category,\n    recurrence: p.count,\n    reputation: p.reputation,\n    confidence: Math.min(96, 62 + p.count * 8)\n  }));\n\nmsg.headers = { \"Content-Type\": \"application/json\" };\nmsg.payload = { ok: true, activeDevices: devices.length, advisories };\nreturn msg;",
+    "outputs": 1,
+    "x": 420,
+    "y": 420,
+    "wires": [
+      [
+        "kelana_v88_http_out"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_v88_http_out",
+    "type": "http response",
+    "z": "kelana_tab_main",
+    "name": "v88 HTTP Out",
+    "statusCode": "",
+    "headers": {},
+    "x": 700,
+    "y": 360,
+    "wires": []
+  },
+  {
+    "id": "kelana_rest_bridge_in",
+    "type": "http in",
+    "z": "kelana_tab_main",
+    "name": "POST Device Sync HTTPS",
+    "url": "/api/device/sync",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 480,
+    "wires": [
+      [
+        "kelana_rest_bridge_fn"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_rest_bridge_fn",
+    "type": "function",
+    "z": "kelana_tab_main",
+    "name": "Sync Bridge Safe",
+    "func": "try {\n  const body = (msg.payload && typeof msg.payload === \"object\") ? msg.payload : {};\n  const devId = String(body.id || body.device_id || \"kl-esp32\").trim();\n  const lat = Number(body.lat);\n  const lon = Number(body.lon);\n  const spd = Number(body.spd || 0);\n  const hdg = (body.hdg === null || body.hdg === undefined || spd < 7) ? null : Number(body.hdg);\n  const rain = Number(body.rain || 0);\n  let rawType = String(body.type || \"\").toUpperCase().trim();\n  if (rawType === \"POHON_TUMBANG\" || rawType === \"INSIDEN\" || rawType === \"KECELAKAAN\") rawType = \"HALANGAN\";\n  const outMqtt = [];\n\n  if (!isNaN(lat) && !isNaN(lon)) {\n    outMqtt.push({\n      topic: `kelana/v1/dev/${devId}/state`,\n      qos: 1,\n      retain: false,\n      payload: JSON.stringify({ v: 1, online: true, sim: !!body.sim, lat, lon, spd, hdg, rain })\n    });\n  }\n\n  if (rawType && rawType !== \"HEARTBEAT\" && rawType !== \"SYNC\") {\n    outMqtt.push({\n      topic: `kelana/v1/dev/${devId}/report`,\n      qos: 1,\n      retain: false,\n      payload: JSON.stringify({\n        v: 1,\n        id: devId,\n        type: rawType,\n        lat: !isNaN(lat) ? lat : -7.2758,\n        lon: !isNaN(lon) ? lon : 112.7937,\n        spd,\n        hdg,\n        rain\n      })\n    });\n  }\n\n  const hazards = flow.get(\"hazards\") || global.get(\"hazards\") || [];\n  let nearestAlert = null;\n  if (!isNaN(lat) && !isNaN(lon)) {\n    for (const h of hazards) {\n      if (String(h.state || \"\").toUpperCase() === \"CLEAR\") continue;\n      if (String(h.reporter_id || \"\") === devId) continue;\n      const d = Math.hypot((Number(h.lat) - lat) * 111320, (Number(h.lon) - lon) * 110540);\n      if (d <= 650 && (!nearestAlert || d < nearestAlert.dist_m)) {\n        nearestAlert = {\n          type: String(h.type || \"HALANGAN\").toUpperCase(),\n          dist_m: Math.round(d),\n          trust_pct: (Number(h.sources || 1) >= 2 || String(h.state).toUpperCase() === \"CONFIRMED\") ? 100 : 50\n        };\n      }\n    }\n  }\n\n  if (outMqtt.length) {\n    node.send([null, outMqtt]);\n  }\n\n  msg.statusCode = 200;\n  msg.headers = { \"Content-Type\": \"application/json\" };\n  msg.payload = { ok: true, id: devId, published: outMqtt.length, alert: nearestAlert, ts: Date.now() };\n  return [msg, null];\n} catch (e) {\n  msg.statusCode = 500;\n  msg.headers = { \"Content-Type\": \"application/json\" };\n  msg.payload = { ok: false, error: String(e.message || e) };\n  return [msg, null];\n}",
+    "outputs": 2,
+    "x": 410,
+    "y": 480,
+    "wires": [
+      [
+        "kelana_rest_bridge_out"
+      ],
+      [
+        "kelana_rest_bridge_mqtt"
+      ]
+    ]
+  },
+  {
+    "id": "kelana_rest_bridge_out",
+    "type": "http response",
+    "z": "kelana_tab_main",
+    "name": "Sync HTTP Out",
+    "statusCode": "",
+    "headers": {},
+    "x": 680,
+    "y": 460,
+    "wires": []
+  },
+  {
+    "id": "kelana_rest_bridge_mqtt",
+    "type": "mqtt out",
+    "z": "kelana_tab_main",
+    "name": "Sync MQTT Out",
+    "topic": "",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "corresp": "",
+    "expiry": "",
+    "broker": "kelana_mqtt_broker",
+    "x": 680,
+    "y": 510,
+    "wires": []
+  }
+]

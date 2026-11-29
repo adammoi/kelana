@@ -1,0 +1,57 @@
+{
+  "merr_pens_timur": {
+    "name": "Koridor Timur (PENS - ITS - MERR - Gunung Anyar)",
+    "waypoints": [
+      [-7.2655, 112.7855],
+      [-7.2758, 112.7937],
+      [-7.2835, 112.7842],
+      [-7.3055, 112.7808],
+      [-7.3310, 112.7815]
+    ]
+  },
+  "tunjungan_darmo_pusat": {
+    "name": "Koridor Pusat (Tunjungan - Basuki Rahmat - Darmo - Wonokromo)",
+    "waypoints": [
+      [-7.2575, 112.7385],
+      [-7.2672, 112.7412],
+      [-7.2845, 112.7395],
+      [-7.2995, 112.7375]
+    ]
+  },
+  "ahmad_yani_selatan": {
+    "name": "Koridor Selatan (Margorejo - Jemursari - Ahmad Yani - Waru)",
+    "waypoints": [
+      [-7.3085, 112.7358],
+      [-7.3240, 112.7332],
+      [-7.3390, 112.7298],
+      [-7.3520, 112.7285]
+    ]
+  },
+  "sungkono_barat": {
+    "name": "Koridor Barat (Mayjen Sungkono - HR Muhammad - Bukit Darmo - Wiyung)",
+    "waypoints": [
+      [-7.2895, 112.7205],
+      [-7.2838, 112.7035],
+      [-7.2868, 112.6870],
+      [-7.3045, 112.6885]
+    ]
+  },
+  "perak_kenjeran_utara": {
+    "name": "Koridor Utara (Perak - Kembang Jepun - Kapasan - Kenjeran)",
+    "waypoints": [
+      [-7.2215, 112.7335],
+      [-7.2375, 112.7395],
+      [-7.2435, 112.7535],
+      [-7.2455, 112.7765]
+    ]
+  },
+  "gubeng_kertajaya": {
+    "name": "Koridor Tengah-Timur (Gubeng - Dharmawangsa - Kertajaya - Manyar)",
+    "waypoints": [
+      [-7.2652, 112.7515],
+      [-7.2712, 112.7598],
+      [-7.2775, 112.7688],
+      [-7.2802, 112.7798]
+    ]
+  }
+}

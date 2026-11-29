@@ -1,0 +1,9 @@
+{
+  "name": "kelana-nodered-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated Node-RED runtime and Web Portal for KELANA",
+  "dependencies": {
+    "node-red": "^4.0.0"
+  }
+}

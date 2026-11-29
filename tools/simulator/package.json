@@ -1,0 +1,10 @@
+{
+  "name": "kelana-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Virtual rider crowd and demo scenario simulator for KELANA",
+  "dependencies": {
+    "mqtt": "^5.10.1"
+  }
+}
