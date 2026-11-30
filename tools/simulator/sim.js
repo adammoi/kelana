@@ -6,13 +6,23 @@ import mqtt from 'mqtt';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BASE_ROUTES = JSON.parse(fs.readFileSync(path.join(__dirname, 'routes.json'), 'utf8'));
 const CUSTOM_ROUTES_PATH = path.resolve(__dirname, '../../server/data/custom-routes.json');
+const DELETED_ROUTES_PATH = path.resolve(__dirname, '../../server/data/deleted-routes.json');
 let CUSTOM_ROUTES = {};
+let DELETED_SET = new Set();
 try {
   if (fs.existsSync(CUSTOM_ROUTES_PATH)) {
     CUSTOM_ROUTES = JSON.parse(fs.readFileSync(CUSTOM_ROUTES_PATH, 'utf8'));
   }
+  if (fs.existsSync(DELETED_ROUTES_PATH)) {
+    const arr = JSON.parse(fs.readFileSync(DELETED_ROUTES_PATH, 'utf8'));
+    if (Array.isArray(arr)) DELETED_SET = new Set(arr);
+  }
 } catch {}
-const ROUTES = { ...BASE_ROUTES, ...CUSTOM_ROUTES };
+const ROUTES = {};
+for (const [k, v] of Object.entries(BASE_ROUTES)) {
+  if (!DELETED_SET.has(k)) ROUTES[k] = v;
+}
+Object.assign(ROUTES, CUSTOM_ROUTES);
 
 const args = process.argv.slice(2);
 const mode = args[0] || 'crowd';
@@ -23,9 +33,11 @@ function getArg(flag, fallback) {
 }
 
 const BROKER_URL = getArg('--broker', 'mqtt://127.0.0.1:1883');
-const RIDER_COUNT = Number(getArg('--count', '10'));
+const RIDER_COUNT = Number(getArg('--count', '8'));
 const FILTER_ROUTES_RAW = getArg('--routes', '');
 const FILTER_ROUTES = FILTER_ROUTES_RAW ? FILTER_ROUTES_RAW.split(',').map((s) => s.trim()).filter(Boolean) : [];
+const NO_RANDOM_REPORTS = args.includes('--no-random');
+const DIR_MODE = getArg('--dir-mode', 'mixed'); // mixed | same | opposite
 
 function buildPolylineMetrics(waypoints) {
   const cumDist = [0];
@@ -95,8 +107,10 @@ async function runCrowdMode(client) {
     const routeKey = routeKeys[i % routeKeys.length];
     const waypoints = ROUTES[routeKey].waypoints;
     const metrics = routeMetrics[routeKey];
-    const dir = i % 2 === 0 ? 1 : -1;
-    const distM = ((i * 0.23) % 0.85 + 0.08) * metrics.totalM;
+    const dir = DIR_MODE === 'same' ? 1 : (DIR_MODE === 'opposite' ? (i === 0 ? 1 : -1) : (i % 2 === 0 ? 1 : -1));
+    const distM = NO_RANDOM_REPORTS
+      ? (dir === 1 ? Math.min(metrics.totalM * 0.25, 120 + i * 110) : Math.max(metrics.totalM * 0.5, 620 + i * 90))
+      : ((i * 0.23) % 0.85 + 0.08) * metrics.totalM;
     const pos = samplePolylineAtMeters(waypoints, metrics, distM, dir);
     return {
       id,
@@ -106,8 +120,8 @@ async function runCrowdMode(client) {
       dir,
       distM,
       seq: 1,
-      baseSpeedKmh: 24 + (i % 5) * 4,
-      speedKmh: 24 + (i % 5) * 4,
+      baseSpeedKmh: 28 + (i % 4) * 3,
+      speedKmh: 28 + (i % 4) * 3,
       uptime: i * 12,
       lat: pos.lat,
       lon: pos.lon,
@@ -182,7 +196,15 @@ async function runCrowdMode(client) {
 
   console.log(`[SIM KOTA] Active with ${riders.length} road-snapped riders across ${routeKeys.length} routes (${routeKeys.join(', ')})`);
   publishStatuses();
-  spawnInitialIncidents();
+  // Publish initial positions immediately so riders appear on map at t=0s
+  for (const r of riders) {
+    client.publish(
+      `kelana/v1/dev/${r.id}/pos`,
+      JSON.stringify({ v: 1, id: r.id, lat: r.lat, lon: r.lon, hdg: r.hdg, spd: Number(r.speedKmh.toFixed(1)), fix: true, sim: true, ts: Date.now(), up: r.uptime }),
+      { qos: 0 }
+    );
+  }
+  if (!NO_RANDOM_REPORTS) spawnInitialIncidents();
 
   setInterval(publishStatuses, 25_000);
 
@@ -210,7 +232,7 @@ async function runCrowdMode(client) {
     );
   }, 15_000);
 
-  const TICK_SEC = 3;
+  const TICK_SEC = 2;
   setInterval(() => {
     const now = Date.now();
 
@@ -324,7 +346,7 @@ async function runCrowdMode(client) {
     }
 
     const maxHazards = Math.max(3, Math.min(8, routeKeys.length * 2));
-    if (activeSimHazards.length < maxHazards && Math.random() < 0.16) {
+    if (!NO_RANDOM_REPORTS && activeSimHazards.length < maxHazards && Math.random() < 0.16) {
       const reporter = riders[Math.floor(Math.random() * riders.length)];
       if (!reporter) return;
       const tooClose = activeSimHazards.some(

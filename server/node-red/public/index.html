@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="/styles.css?v=93" />
+  <link rel="stylesheet" href="/styles.css?v=94" />
 </head>
 <body>
   <section id="landing-view" class="landing-view">
@@ -104,25 +104,10 @@
         <span class="live-status-pill"><span class="live-dot"></span><span>Live</span></span>
       </div>
       <div class="topbar-right">
-        <button type="button" id="toggle-heatmap-btn" class="btn-glass-pill">Heatmap: Off</button>
         <button type="button" id="back-to-admin-btn" class="btn-glass-pill hidden">Panel Dinas</button>
         <button type="button" id="theme-toggle-btn" class="btn-glass-pill"><span id="theme-icon"></span><span id="theme-label">Gelap</span></button>
       </div>
     </header>
-
-    <div id="heatmap-legend-card" class="heatmap-legend-card glass-surface hidden">
-      <div class="hm-leg-head">
-        <strong>Intensitas Kepadatan</strong>
-        <span id="hm-point-count">0 titik</span>
-      </div>
-      <div class="hm-gradient-bar"></div>
-      <div class="hm-scale-labels">
-        <span>Rendah</span>
-        <span>Sedang</span>
-        <span>Tinggi</span>
-        <span>Padat</span>
-      </div>
-    </div>
 
     <aside id="portal-sidebar" class="gmaps-sidebar glass-surface">
       <button type="button" id="mobile-sheet-grabber" class="mobile-sheet-grabber" aria-label="Buka atau tutup panel">
@@ -144,13 +129,11 @@
         <button type="button" id="portal-reset-filter-btn" class="filter-reset-chip hidden">Tampilkan Semua</button>
       </div>
       <div class="viewport-mini-stats" id="viewport-mini-stats"></div>
-      <div class="sidebar-tabs" role="tablist">
+      <div class="sidebar-tabs sidebar-tabs-2" role="tablist">
         <button type="button" class="sb-tab-btn active" data-sb-tab="reports"><span>Laporan Kota</span><span class="sb-count" id="sb-count-reports">0</span></button>
-        <button type="button" class="sb-tab-btn" data-sb-tab="nodes"><span>Perangkat</span><span class="sb-count" id="sb-count-nodes">0</span></button>
         <button type="button" class="sb-tab-btn" data-sb-tab="history"><span>Riwayat &amp; Info</span></button>
       </div>
       <div id="sb-panel-reports" class="sidebar-scroll-body"><div id="portal-incident-list" class="feed-stack"></div></div>
-      <div id="sb-panel-nodes" class="sidebar-scroll-body hidden"><div id="portal-node-list" class="feed-stack"></div></div>
       <div id="sb-panel-history" class="sidebar-scroll-body hidden">
         <div class="legend-section">
           <div class="history-mini-head">
@@ -165,11 +148,11 @@
           <div id="portal-legend-list" class="legend-list"></div>
         </div>
         <div class="legend-section">
-          <h3 class="legend-title">Arti Status &amp; Penanda Peta</h3>
+          <h3 class="legend-title">Arti Status &amp; Privasi</h3>
           <div class="trust-explain-card">
             <div class="te-row"><span class="trust-badge-pill pill-50">50% Awal</span><span>Laporan tunggal yang menunggu konfirmasi pengendara kedua atau sensor hujan.</span></div>
             <div class="te-row"><span class="trust-badge-pill pill-100">100% Valid</span><span>Terverifikasi minimal 2 pelapor searah atau disahkan petugas Dinas.</span></div>
-            <div class="te-row"><span class="trust-badge-pill pill-sim">Perangkat</span><span>Titik hijau adalah unit fisik ESP32, titik biru adalah unit simulasi.</span></div>
+            <div class="te-row"><span class="trust-badge-pill pill-sim">Privasi</span><span>Posisi live pengendara tidak ditampilkan di peta publik; hanya lokasi laporan kondisi jalan yang tampil secara anonim.</span></div>
           </div>
         </div>
       </div>
@@ -220,11 +203,14 @@
           </div>
           <div class="sim-bar-actions">
             <select id="scenario-select" class="glass-select" aria-label="Pilih Skenario atau Rute">
-              <optgroup label="Skenario Pengujian">
-                <option value="s1_trust_arah">Skenario 1: Validasi 50%→100% &amp; Arah</option>
-                <option value="s2_hujan_clear">Skenario 2: Sensor Hujan &amp; Selesai</option>
-                <option value="s3_offline_lwt">Skenario 3: Putus Koneksi (LWT) &amp; Mute</option>
-                <option value="s4_skala_surabaya" selected>Skenario 4: Simulasi Surabaya (10 Unit)</option>
+              <optgroup label="Skenario Uji Tombol &amp; 2 Perangkat">
+                <option value="s1_insiden_2dev" selected>Tombol Merah (Insiden): Alert 2 Perangkat &amp; 50%→100%</option>
+                <option value="s2_arah_filter">Uji Filter Arah: Searah Alert vs Lawan Arah Aman</option>
+                <option value="s3_macet_2zona">Tombol Kuning (Macet): Peringatan Dini 2-Zona (400/650m)</option>
+                <option value="s4_genangan_hujan">Tombol Biru &amp; Putih: Genangan + Hujan LM393</option>
+                <option value="s5_aman_hijau">Tombol Hijau (Aman): Penyelesaian Gangguan &amp; Reset Alert</option>
+                <option value="s6_offline_hitam">Tombol Hitam (Mute/SIM) &amp; Uji LWT Perangkat Fisik</option>
+                <option value="s7_kota_surabaya">Skala Kota: Simulasi Surabaya (8 Unit, 5 Wilayah)</option>
               </optgroup>
               <optgroup label="Rute Simulasi &amp; Custom" id="scenario-routes-optgroup">
                 <option value="route:__all__">Semua Rute (Bawaan + Custom)</option>
@@ -240,7 +226,13 @@
 
         <section class="admin-workspace">
           <div class="admin-map-card glass-card">
-            <div class="card-head"><h3>Peta Pemantauan Surabaya</h3><span class="card-hint" id="admin-map-legend">Garis hijau = rute • Lingkaran = zona alert 400 m</span></div>
+            <div class="card-head">
+              <div>
+                <h3>Peta Pemantauan Surabaya</h3>
+                <span class="card-hint" id="admin-map-legend">Garis hijau = rute • Lingkaran = alert 400 m • Cincin merah = unit dapat alert</span>
+              </div>
+              <button type="button" id="admin-toggle-units-btn" class="btn-preset-sm">Unit: On</button>
+            </div>
             <div id="admin-map" class="admin-map-canvas"></div>
           </div>
           <div class="admin-table-card glass-card">
@@ -439,7 +431,13 @@
             </div>
 
             <div class="admin-table-card glass-card">
-              <div class="card-head"><h3>Rute Tersimpan</h3><span class="card-hint" id="rb-saved-count">0 rute</span></div>
+              <div class="card-head">
+                <h3>Rute Tersimpan</h3>
+                <div class="sidebar-head-actions">
+                  <button type="button" id="rb-reset-defaults-btn" class="filter-reset-chip hidden">Pulihkan Bawaan</button>
+                  <span class="card-hint" id="rb-saved-count">0 rute</span>
+                </div>
+              </div>
               <div id="rb-saved-list" class="rb-saved-list"></div>
             </div>
           </div>
@@ -465,8 +463,7 @@
     </div>
   </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
-  <script src="/app.js?v=93"></script>
+  <script src="/app.js?v=94"></script>
 </body>
 </html>
