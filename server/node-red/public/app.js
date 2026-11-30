@@ -33,11 +33,13 @@
   ];
 
   const addressCache = new Map();
-  let state = { theme: localStorage.getItem('kelana_theme') || 'light', isAdmin: sessionStorage.getItem('kelana_admin') === '1', hazards: [], devices: [], clearedCount: 0, statsRange: '24h', historyItems: [], portalHistory: [], routeAdvisories: [], simRunning: true, showHeatmap: false, activeTracks: [] };
+  let state = { activeView: 'landing', activeHomeTab: 'hero', theme: localStorage.getItem('kelana_theme') || 'light', isAdmin: sessionStorage.getItem('kelana_admin') === '1', hazards: [], devices: [], clearedCount: 0, statsRange: '24h', historyItems: [], portalHistory: [], routeAdvisories: [], simRunning: true, showHeatmap: false, activeTracks: [] };
   let publicMap = null, publicBaseLayers = [], publicMarkersLayer = null, heatLayer = null;
   const publicHazardMarkers = new Map(), publicNodeMarkers = new Map();
+  const adminHazardMarkers = new Map(), adminNodeMarkers = new Map();
   let adminMap = null, adminBaseLayers = [], adminMarkersLayer = null, adminTrackLayer = null;
   let pieChartInst = null, barChartInst = null, lineChartInst = null;
+  let lastTelemetrySig = '', lastHeatSig = '', redrawBeamsStatic = null;
 
   const SUN_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>';
   const MOON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
@@ -48,21 +50,18 @@
     const canvas = document.getElementById('admin-beams-canvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    const beams = Array.from({ length: 14 }, (_, i) => ({ x: (i / 14) * 1.4 - 0.2, width: 0.045 + (i % 4) * 0.022, speed: 0.012 + (i % 5) * 0.004, phase: i * 1.15, hueShift: i % 2 === 0 }));
-    let dpr = 1, w = 0, h = 0;
-    function resize() { dpr = Math.min(window.devicePixelRatio || 1, 2); w = window.innerWidth; h = window.innerHeight; canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr); }
-    resize(); window.addEventListener('resize', resize, { passive: true });
-    function draw(now) {
-      requestAnimationFrame(draw);
-      const adminView = document.getElementById('admin-view');
-      if (!adminView || adminView.classList.contains('hidden')) return;
-      const t = now * 0.001, isDark = state.theme === 'dark';
-      ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+    const beams = Array.from({ length: 10 }, (_, i) => ({ x: (i / 10) * 1.4 - 0.2, width: 0.055 + (i % 3) * 0.025, phase: i * 1.15, hueShift: i % 2 === 0 }));
+    let resizeTimer = null;
+    function drawStatic() {
+      const w = window.innerWidth, h = window.innerHeight;
+      canvas.width = w; canvas.height = h;
+      const isDark = state.theme === 'dark';
+      ctx.save(); ctx.clearRect(0, 0, w, h);
       ctx.translate(w * 0.5, h * 0.5); ctx.rotate(-0.48);
       const diag = Math.hypot(w, h) * 1.35;
       for (const b of beams) {
-        const cx = (((b.x + t * b.speed) % 1.4) - 0.7) * diag, bw = b.width * diag;
-        const alpha = (isDark ? 0.14 : 0.11) * (0.55 + 0.45 * Math.sin(t * 1.1 + b.phase));
+        const cx = ((b.x % 1.4) - 0.7) * diag, bw = b.width * diag;
+        const alpha = (isDark ? 0.12 : 0.09) * (0.65 + 0.35 * Math.sin(b.phase));
         const color = b.hueShift ? (isDark ? `rgba(34, 197, 94, ${alpha.toFixed(3)})` : `rgba(16, 185, 129, ${alpha.toFixed(3)})`) : (isDark ? `rgba(14, 165, 233, ${alpha.toFixed(3)})` : `rgba(59, 130, 246, ${alpha.toFixed(3)})`);
         const grad = ctx.createLinearGradient(cx - bw, 0, cx + bw, 0);
         grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(0.5, color); grad.addColorStop(1, 'rgba(0,0,0,0)');
@@ -70,7 +69,24 @@
       }
       ctx.restore();
     }
-    requestAnimationFrame(draw);
+    redrawBeamsStatic = drawStatic;
+    window.addEventListener('resize', () => {
+      if (state.activeView !== 'admin') return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(drawStatic, 180);
+    }, { passive: true });
+    drawStatic();
+  }
+
+  function syncHeroVideoPlayback() {
+    const vid = document.getElementById('hero-local-video');
+    if (!vid) return;
+    const shouldPlay = !document.hidden && state.activeView === 'landing' && state.activeHomeTab === 'hero';
+    if (shouldPlay) {
+      if (vid.paused) vid.play().catch(() => {});
+    } else if (!vid.paused) {
+      vid.pause();
+    }
   }
 
   function startHeroWordRotator() {
@@ -78,6 +94,7 @@
     if (!wordEl) return;
     let idx = 0;
     setInterval(() => {
+      if (document.hidden || state.activeView !== 'landing' || state.activeHomeTab !== 'hero') return;
       idx = (idx + 1) % ROTATING_INCIDENT_WORDS.length;
       wordEl.classList.add('word-exit');
       setTimeout(() => {
@@ -224,6 +241,10 @@
     if (cntEl) cntEl.textContent = `${pts.length} sampel`;
 
     const zoom = publicMap.getZoom();
+    const heatSig = `${zoom}|${pts.length}|${pts.map(p => `${p[0].toFixed(4)},${p[1].toFixed(4)},${p[2].toFixed(2)}`).join(';')}`;
+    if (heatLayer && publicMap.hasLayer(heatLayer) && heatSig === lastHeatSig) return;
+    lastHeatSig = heatSig;
+
     const radius = zoom >= 14 ? 36 : zoom >= 12 ? 28 : 22;
     const blur = Math.round(radius * 0.68);
 
@@ -237,29 +258,66 @@
     }).addTo(publicMap);
   }
 
-  function renderMarkersOnLayer(layer, storeMaps) {
+  function renderMarkersOnLayer(layer, isPublic) {
     if (!layer) return;
-    layer.clearLayers();
-    if (storeMaps) { publicHazardMarkers.clear(); publicNodeMarkers.clear(); }
+    const nodeMap = isPublic ? publicNodeMarkers : adminNodeMarkers;
+    const hazMap = isPublic ? publicHazardMarkers : adminHazardMarkers;
+    const seenNodes = new Set();
+    const seenHaz = new Set();
+
     for (const d of state.devices) {
       if (!d.online || typeof d.last_lat !== 'number' || typeof d.last_lon !== 'number') continue;
       if (d.sim && !state.simRunning) continue;
+      seenNodes.add(d.id);
       const addr = resolveDetailedAddress(d.last_lat, d.last_lon), spd = Number(d.last_spd ?? d.spd ?? 0);
-      const hdgTxt = isNodeStationary(d) ? 'Diam (hdg: null)' : `${Math.round(Number(d.last_hdg ?? d.hdg))}\u00b0`;
-      const m = L.marker([d.last_lat, d.last_lon], { icon: createNodeMarkerIcon(d), zIndexOffset: 200 }).bindPopup(`<div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:195px;"><b>NODE ${d.id}</b><div style="font-size:11px;color:${d.sim ? '#0284c7' : '#16a34a'};font-weight:700;">${d.sim ? 'Unit Simulator Telemetri' : 'Perangkat Fisik ESP32'}</div><div style="font-size:11px;margin-top:4px;">${addr}</div><div style="font-size:11px;color:#64748b;margin-top:3px;">Kecepatan: <b>${spd.toFixed(1)} km/jam</b> \u2022 Arah: <b>${hdgTxt}</b></div></div>`);
-      m.addTo(layer);
-      if (storeMaps) publicNodeMarkers.set(d.id, m);
+      const stationary = isNodeStationary(d), hdgRound = stationary ? 'null' : String(Math.round(Number(d.last_hdg ?? d.hdg)));
+      const iconSig = `${d.sim ? 1 : 0}|${stationary ? 'S' : hdgRound}`;
+      const hdgTxt = stationary ? 'Diam (hdg: null)' : `${hdgRound}\u00b0`;
+      const popupHtml = `<div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:195px;"><b>NODE ${d.id}</b><div style="font-size:11px;color:${d.sim ? '#0284c7' : '#16a34a'};font-weight:700;">${d.sim ? 'Unit Simulator Telemetri' : 'Perangkat Fisik ESP32'}</div><div style="font-size:11px;margin-top:4px;">${addr}</div><div style="font-size:11px;color:#64748b;margin-top:3px;">Kecepatan: <b>${spd.toFixed(1)} km/jam</b> \u2022 Arah: <b>${hdgTxt}</b></div></div>`;
+
+      const existing = nodeMap.get(d.id);
+      if (existing) {
+        existing.setLatLng([d.last_lat, d.last_lon]);
+        if (existing._iconSig !== iconSig) { existing.setIcon(createNodeMarkerIcon(d)); existing._iconSig = iconSig; }
+        if (existing._popupHtml !== popupHtml) { existing.setPopupContent(popupHtml); existing._popupHtml = popupHtml; }
+      } else {
+        const m = L.marker([d.last_lat, d.last_lon], { icon: createNodeMarkerIcon(d), zIndexOffset: 200 }).bindPopup(popupHtml);
+        m._iconSig = iconSig; m._popupHtml = popupHtml;
+        m.addTo(layer);
+        nodeMap.set(d.id, m);
+      }
+    }
+    for (const [id, m] of nodeMap.entries()) {
+      if (!seenNodes.has(id)) { layer.removeLayer(m); nodeMap.delete(id); }
     }
 
-    if (storeMaps) syncHeatmapLayer();
+    if (isPublic) syncHeatmapLayer();
 
+    const hazOpacity = isPublic && state.showHeatmap ? 0.45 : 1.0;
     state.hazards.forEach((h, idx) => {
       if (typeof h.lat !== 'number' || typeof h.lon !== 'number') return;
-      const meta = CATEGORY_META[normalizeCategory(h.type)], trust = computeTrustLevel(h), addr = resolveDetailedAddress(h.lat, h.lon), rep = h.reporter_id || h.last_reporter || 'Node ESP32', hKey = h.hid || `${idx}_${h.lat}_${h.lon}`;
-      const m = L.marker([h.lat, h.lon], { icon: createHazardMarkerIcon(meta, trust.pct), zIndexOffset: 600, opacity: storeMaps && state.showHeatmap ? 0.45 : 1.0 }).bindPopup(`<div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:220px;"><b>${meta.label.toUpperCase()}</b> <span style="font-size:11px;color:#64748b;">(${meta.btnName})</span><div style="font-size:12px;font-weight:600;margin-top:6px;">${addr}</div><div style="font-size:11px;color:#475569;margin-top:6px;">Pelapor: <b>${rep}</b><br/>Trust Level: <b style="color:${trust.pct === 100 ? '#16a34a' : '#d97706'};">${trust.pct}%</b> (${trust.reporters} pelapor)</div></div>`);
-      m.addTo(layer);
-      if (storeMaps) publicHazardMarkers.set(hKey, m);
+      const cat = normalizeCategory(h.type), meta = CATEGORY_META[cat], trust = computeTrustLevel(h);
+      const addr = resolveDetailedAddress(h.lat, h.lon), rep = h.reporter_id || h.last_reporter || 'Node ESP32', hKey = h.hid || `${idx}_${h.lat}_${h.lon}`;
+      seenHaz.add(hKey);
+      const iconSig = `${cat}|${trust.pct}`;
+      const popupHtml = `<div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:220px;"><b>${meta.label.toUpperCase()}</b> <span style="font-size:11px;color:#64748b;">(${meta.btnName})</span><div style="font-size:12px;font-weight:600;margin-top:6px;">${addr}</div><div style="font-size:11px;color:#475569;margin-top:6px;">Pelapor: <b>${rep}</b><br/>Trust Level: <b style="color:${trust.pct === 100 ? '#16a34a' : '#d97706'};">${trust.pct}%</b> (${trust.reporters} pelapor)</div></div>`;
+
+      const existing = hazMap.get(hKey);
+      if (existing) {
+        existing.setLatLng([h.lat, h.lon]);
+        existing.setOpacity(hazOpacity);
+        if (existing._iconSig !== iconSig) { existing.setIcon(createHazardMarkerIcon(meta, trust.pct)); existing._iconSig = iconSig; }
+        if (existing._popupHtml !== popupHtml) { existing.setPopupContent(popupHtml); existing._popupHtml = popupHtml; }
+      } else {
+        const m = L.marker([h.lat, h.lon], { icon: createHazardMarkerIcon(meta, trust.pct), zIndexOffset: 600, opacity: hazOpacity }).bindPopup(popupHtml);
+        m._iconSig = iconSig; m._popupHtml = popupHtml;
+        m.addTo(layer);
+        hazMap.set(hKey, m);
+      }
     });
+    for (const [k, m] of hazMap.entries()) {
+      if (!seenHaz.has(k)) { layer.removeLayer(m); hazMap.delete(k); }
+    }
   }
 
   function showScenarioFeedback(text, isError = false) {
@@ -684,14 +742,23 @@
         }).join('');
   }
 
-  function renderAll() { renderPublicPortal(); renderAdminDashboard(); }
+  function renderAll() {
+    if (state.activeView === 'portal') renderPublicPortal();
+    else if (state.activeView === 'admin') renderAdminDashboard();
+  }
 
-  async function fetchTelemetry() {
+  async function fetchTelemetry(force = false) {
+    if (!force && (document.hidden || state.activeView === 'landing')) return;
     try {
       const [hR, dR] = await Promise.all([fetch('/api/hazards'), fetch('/api/devices')]);
       const hJ = await hR.json(), dJ = await dR.json();
-      if (hJ && Array.isArray(hJ.hazards)) { state.hazards = hJ.hazards.filter(h => String(h.state || '').toUpperCase() !== 'CLEAR'); }
-      if (dJ && Array.isArray(dJ.devices)) { state.devices = dJ.devices; }
+      const nextHaz = (hJ && Array.isArray(hJ.hazards)) ? hJ.hazards.filter(h => String(h.state || '').toUpperCase() !== 'CLEAR') : state.hazards;
+      const nextDev = (dJ && Array.isArray(dJ.devices)) ? dJ.devices : state.devices;
+      const sig = JSON.stringify([state.simRunning, nextHaz, nextDev]);
+      if (!force && sig === lastTelemetrySig) return;
+      lastTelemetrySig = sig;
+      state.hazards = nextHaz;
+      state.devices = nextDev;
       renderAll();
     } catch {}
   }
@@ -699,31 +766,42 @@
   function showView(v) {
     ['landing-view','portal-view','admin-view'].forEach(id => document.getElementById(id).classList.add('hidden'));
     if (v === 'portal') {
+      state.activeView = 'portal';
       document.getElementById('portal-view').classList.remove('hidden');
       document.getElementById('back-to-admin-btn').classList.toggle('hidden', !state.isAdmin);
+      syncHeroVideoPlayback();
       fetchPortalHistory();
       if (!publicMap) {
-        publicMap = L.map('map', { zoomControl: false, attributionControl: false }).setView(SURABAYA_CENTER, CITY_ZOOM);
+        publicMap = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true }).setView(SURABAYA_CENTER, CITY_ZOOM);
         L.control.zoom({ position: 'bottomright' }).addTo(publicMap);
         applyMinimalistBaseTiles(publicMap, publicBaseLayers);
         publicMarkersLayer = L.layerGroup().addTo(publicMap);
         publicMap.on('moveend zoomend', () => { updateViewportStats(); if (state.showHeatmap) syncHeatmapLayer(); });
       }
       setTimeout(() => { publicMap.invalidateSize(); updateViewportStats(); }, 80);
+      fetchTelemetry(true);
     } else if (v === 'admin') {
       if (!state.isAdmin) { showView('landing'); document.getElementById('admin-login-modal').classList.remove('hidden'); return; }
+      state.activeView = 'admin';
       document.getElementById('admin-view').classList.remove('hidden');
+      syncHeroVideoPlayback();
+      if (redrawBeamsStatic) redrawBeamsStatic();
       fetchSimulatorStatus();
       syncRuntimeConfigUI();
       fetchRouteIntelligence();
       if (!adminMap) {
-        adminMap = L.map('admin-map', { zoomControl: true, attributionControl: false }).setView(SURABAYA_CENTER, CITY_ZOOM);
+        adminMap = L.map('admin-map', { zoomControl: true, attributionControl: false, preferCanvas: true }).setView(SURABAYA_CENTER, CITY_ZOOM);
         applyMinimalistBaseTiles(adminMap, adminBaseLayers);
         adminTrackLayer = L.layerGroup().addTo(adminMap);
         adminMarkersLayer = L.layerGroup().addTo(adminMap);
       }
       setTimeout(() => { adminMap.invalidateSize(); renderAdminTracks(); }, 80);
-    } else { document.getElementById('landing-view').classList.remove('hidden'); }
+      fetchTelemetry(true);
+    } else {
+      state.activeView = 'landing';
+      document.getElementById('landing-view').classList.remove('hidden');
+      syncHeroVideoPlayback();
+    }
     renderAll();
   }
 
@@ -734,14 +812,21 @@
     document.getElementById('admin-theme-icon').innerHTML = icon; document.getElementById('admin-theme-label').textContent = lbl;
     if (publicMap) applyMinimalistBaseTiles(publicMap, publicBaseLayers);
     if (adminMap) applyMinimalistBaseTiles(adminMap, adminBaseLayers);
+    if (redrawBeamsStatic) redrawBeamsStatic();
   }
 
   document.querySelectorAll('[data-home-tab]').forEach(b => b.addEventListener('click', () => {
     const t = b.dataset.homeTab;
+    state.activeHomeTab = t;
     ['hero','about','device'].forEach(k => document.getElementById(`home-panel-${k}`).classList.toggle('hidden', k !== t));
     document.querySelectorAll('.hero-tab-link').forEach(x => x.classList.toggle('active', x.dataset.homeTab === t));
     document.getElementById('hero-scrim').classList.toggle('scrim-deep', t !== 'hero');
+    syncHeroVideoPlayback();
   }));
+  document.addEventListener('visibilitychange', () => {
+    syncHeroVideoPlayback();
+    if (!document.hidden && state.activeView !== 'landing') fetchTelemetry(true);
+  });
   document.querySelectorAll('.sb-tab-btn').forEach(b => b.addEventListener('click', () => {
     const t = b.dataset.sbTab;
     ['reports','nodes','history'].forEach(k => document.getElementById(`sb-panel-${k}`).classList.toggle('hidden', k !== t));
@@ -835,6 +920,5 @@
   initBeamsBackground();
   startHeroWordRotator();
   showView('landing');
-  fetchTelemetry();
-  setInterval(fetchTelemetry, 4000);
+  setInterval(() => fetchTelemetry(false), 4000);
 })();
