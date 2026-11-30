@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="/styles.css?v=96" />
+  <link rel="stylesheet" href="/styles.css?v=97" />
 </head>
 <body>
   <section id="landing-view" class="landing-view">
@@ -232,6 +232,17 @@
               <button type="button" id="admin-toggle-units-btn" class="btn-preset-sm">Unit: On</button>
             </div>
             <div id="admin-map" class="admin-map-canvas"></div>
+            <div id="led-strip-bar" class="led-strip-bar hidden">
+              <div class="led-strip-head">
+                <span class="led-strip-title"><strong>8-LED Stang</strong> <span id="led-route-label" class="card-hint">Rute Favorit</span></span>
+                <span id="led-status-note" class="led-status-note">Memantau segmen rute...</span>
+              </div>
+              <div class="led-hw-housing">
+                <span class="led-end-lbl">Awal</span>
+                <div id="led-dots-row" class="led-dots-row"></div>
+                <span class="led-end-lbl">Tujuan</span>
+              </div>
+            </div>
           </div>
           <div class="admin-table-card glass-card">
             <div class="card-head">
@@ -462,6 +473,6 @@
   </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
-  <script src="/app.js?v=96"></script>
+  <script src="/app.js?v=97"></script>
 </body>
 </html>

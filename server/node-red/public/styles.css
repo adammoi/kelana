@@ -417,6 +417,18 @@ html[data-theme="dark"] .btn-preset-sm:hover { border-color: #4ade80; color: #4a
 .rb-route-name { font-size: 0.83rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rb-route-sub { margin-top: 2px; font-size: 0.73rem; color: var(--text-muted); }
 .rb-pin-num { width: 24px; height: 24px; border-radius: 50%; background: #15803d; color: #ffffff; border: 2px solid #ffffff; font-size: 0.72rem; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35); }
+.led-strip-bar { padding: 9px 14px; border-top: 1px solid var(--border-hairline); background: var(--bg-glass-inner); display: flex; flex-direction: column; gap: 7px; }
+.led-strip-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 0.78rem; }
+.led-strip-title { display: inline-flex; align-items: center; gap: 7px; }
+.led-status-note { font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); }
+.led-status-note.is-alert { color: #b91c1c; }
+html[data-theme="dark"] .led-status-note.is-alert { color: #fca5a5; }
+.led-hw-housing { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px; background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.25); }
+.led-end-lbl { font-size: 0.72rem; font-weight: 600; color: #cbd5e1; white-space: nowrap; }
+.led-dots-row { flex: 1; display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; align-items: center; }
+.led-px { height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 700; color: #ffffff; border: 1.5px solid rgba(255, 255, 255, 0.22); position: relative; }
+.led-px.is-here { box-shadow: 0 0 0 2px #ffffff; }
+.led-px.is-dim { opacity: 0.32; }
 @media (max-width: 1120px) {
   .route-builder-grid { grid-template-columns: 1fr; }
 }

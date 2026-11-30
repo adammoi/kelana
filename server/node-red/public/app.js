@@ -35,7 +35,7 @@
   ];
 
   const addressCache = new Map();
-  let state = { activeView: 'landing', activeHomeTab: 'hero', theme: localStorage.getItem('kelana_theme') || 'light', isAdmin: sessionStorage.getItem('kelana_admin') === '1', hazards: [], devices: [], clearedCount: 0, statsRange: '24h', historyItems: [], portalHistory: [], routeAdvisories: [], simRunning: true, activeTracks: [], portalCatFilter: 'ALL', adminCatFilter: 'ALL', nearRadiusM: 400, nearConeDeg: 35, maxCrossTrackM: 75, showAdminUnits: true };
+  let state = { activeView: 'landing', activeHomeTab: 'hero', theme: localStorage.getItem('kelana_theme') || 'light', isAdmin: sessionStorage.getItem('kelana_admin') === '1', hazards: [], devices: [], clearedCount: 0, statsRange: '24h', historyItems: [], portalHistory: [], routeAdvisories: [], simRunning: true, activeTracks: [], routePreview: null, portalCatFilter: 'ALL', adminCatFilter: 'ALL', nearRadiusM: 400, nearConeDeg: 35, maxCrossTrackM: 75, showAdminUnits: true };
   let publicMap = null, publicBaseLayers = [], publicMarkersLayer = null;
   const publicHazardMarkers = new Map();
   const adminHazardMarkers = new Map(), adminNodeMarkers = new Map(), adminRadiusCircles = new Map();
@@ -327,9 +327,11 @@
           const iconSig = `${virtual ? 1 : 0}|${stationary ? 'S' : hdgRound}|${hasAlert ? 1 : 0}`;
           const hdgTxt = stationary ? 'Berhenti' : `${hdgRound}\u00b0`;
           const unitLbl = virtual ? 'Unit Simulasi' : (d.sim_mode ? 'ESP32 Fisik (Mode Rute)' : 'Perangkat Fisik ESP32');
+          const turnTxt = al?.turn && al.turn !== 'LURUS' ? ` \u00b7 BELOK ${al.turn}` : '';
+          const segTxt = al?.seg ? ` \u00b7 Seg ${al.seg}/8` : '';
           const alertLine = hasAlert
-            ? `<div style="margin-top:5px;padding:3px 7px;border-radius:6px;background:rgba(239,68,68,0.14);color:#b91c1c;font-size:11px;font-weight:700;">ALERT: ${escHtml(CATEGORY_META[normalizeCategory(al.type)]?.label || al.type)} (${al.dist} m \u00b7 ${al.state === 'CONFIRMED' ? '100%' : '50%'})</div>`
-            : '<div style="margin-top:4px;font-size:11px;color:#15803d;font-weight:600;">Status Alert: AMAN</div>';
+            ? `<div style="margin-top:5px;padding:3px 7px;border-radius:6px;background:rgba(239,68,68,0.14);color:#b91c1c;font-size:11px;font-weight:700;">ALERT: ${escHtml(CATEGORY_META[normalizeCategory(al.type)]?.label || al.type)} (${al.dist} m${turnTxt}${segTxt})</div>`
+            : `<div style="margin-top:4px;font-size:11px;color:#15803d;font-weight:600;">Status Alert: AMAN${al?.dev_seg ? ` (Seg ${al.dev_seg}/8)` : ''}</div>`;
           const popupHtml = `<div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:205px;"><b>Perangkat ${escHtml(d.id)}</b><div style="font-size:11px;color:${virtual ? '#0369a1' : '#15803d'};font-weight:700;">${unitLbl}</div><div style="font-size:11px;margin-top:4px;">${addr}</div><div style="font-size:11px;color:#475569;margin-top:3px;">Kecepatan: <b>${spd.toFixed(1)} km/jam</b> \u2022 Arah: <b>${hdgTxt}</b></div>${alertLine}</div>`;
 
           const existing = adminNodeMarkers.get(d.id);
@@ -376,22 +378,34 @@
       }
 
       if (!isPublic && adminRadiusLayer) {
+        const routeSegMap = new Map((state.routePreview?.alertSegments || []).map(s => [s.hid, s]));
+        const routeSeg = routeSegMap.get(h.hid || h.id);
         const hasHdg = h.hdg !== null && h.hdg !== undefined && Number.isFinite(Number(h.hdg));
         const coneD = state.nearConeDeg || 35;
         const crossM = state.maxCrossTrackM || 75;
-        const zoneSig = `${h.lat.toFixed(5)}|${h.lon.toFixed(5)}|${hasHdg ? Math.round(Number(h.hdg)) : 'N'}|${radM}|${coneD}|${crossM}|${meta.color}`;
+        const zoneSig = routeSeg
+          ? `R|${routeSeg.pts.length}|${routeSeg.pts[0]?.[0]}|${meta.color}|${radM}`
+          : `F|${h.lat.toFixed(5)}|${h.lon.toFixed(5)}|${hasHdg ? Math.round(Number(h.hdg)) : 'N'}|${radM}|${coneD}|${crossM}|${meta.color}`;
         const rc = adminRadiusCircles.get(hKey);
         if (!rc || rc._zoneSig !== zoneSig) {
           if (rc) adminRadiusLayer.removeLayer(rc);
-          const shape = hasHdg
-            ? L.polygon(buildAlertCorridorPolygon(h.lat, h.lon, Number(h.hdg), radM, coneD, crossM), {
-                color: meta.color, weight: 1.6, dashArray: '5, 5',
-                fillColor: meta.color, fillOpacity: 0.14, interactive: false
-              })
-            : L.circle([h.lat, h.lon], {
-                radius: radM, color: meta.color, weight: 1.4, dashArray: '5, 5',
-                fillColor: meta.color, fillOpacity: 0.08, interactive: false
-              });
+          let shape;
+          if (routeSeg && routeSeg.pts.length >= 2) {
+            shape = L.layerGroup([
+              L.polyline(routeSeg.pts, { color: meta.color, weight: 14, opacity: 0.28, lineCap: 'round', lineJoin: 'round', interactive: false }),
+              L.polyline(routeSeg.pts, { color: meta.color, weight: 3.5, dashArray: '6, 5', opacity: 0.9, interactive: false })
+            ]);
+          } else if (hasHdg) {
+            shape = L.polygon(buildAlertCorridorPolygon(h.lat, h.lon, Number(h.hdg), radM, coneD, crossM), {
+              color: meta.color, weight: 1.6, dashArray: '5, 5',
+              fillColor: meta.color, fillOpacity: 0.14, interactive: false
+            });
+          } else {
+            shape = L.circle([h.lat, h.lon], {
+              radius: radM, color: meta.color, weight: 1.4, dashArray: '5, 5',
+              fillColor: meta.color, fillOpacity: 0.08, interactive: false
+            });
+          }
           shape._zoneSig = zoneSig;
           shape.addTo(adminRadiusLayer);
           adminRadiusCircles.set(hKey, shape);
@@ -761,9 +775,60 @@
     }
   }
 
+  function renderLedStripPreview() {
+    const bar = document.getElementById('led-strip-bar');
+    const row = document.getElementById('led-dots-row');
+    const lbl = document.getElementById('led-route-label');
+    const note = document.getElementById('led-status-note');
+    if (!bar || !row) return;
+    const rp = state.routePreview;
+    if (!rp || !rp.rleds) { bar.classList.add('hidden'); return; }
+    bar.classList.remove('hidden');
+    if (lbl) lbl.textContent = `${rp.routeName} (${rp.totalKm} km)`;
+
+    const colorMap = {
+      '.': { bg: '#15803d', fg: '#ffffff', name: 'Lancar' },
+      H: { bg: '#dc2626', fg: '#ffffff', name: 'Insiden' },
+      M: { bg: '#d97706', fg: '#ffffff', name: 'Macet' },
+      G: { bg: '#2563eb', fg: '#ffffff', name: 'Genangan' },
+      R: { bg: '#0284c7', fg: '#ffffff', name: 'Hujan' }
+    };
+    const al = rp.devAlert;
+    const isNearAlert = Boolean(al && (al.state === 'PENDING' || al.state === 'CONFIRMED'));
+    const turn = isNearAlert ? (al.turn || 'LURUS') : 'LURUS';
+    const chars = String(rp.rleds).padEnd(8, '.').slice(0, 8).split('');
+    const hazardsAhead = [];
+
+    row.innerHTML = chars.map((ch, idx) => {
+      const segNum = idx + 1;
+      const isHere = rp.devSeg === segNum;
+      const c = colorMap[ch] || colorMap['.'];
+      if (ch !== '.') hazardsAhead.push(`Seg ${segNum} (${c.name})`);
+      const dimSide = (turn === 'KANAN' && idx < 4) || (turn === 'KIRI' && idx >= 4);
+      const bg = isNearAlert && turn !== 'LURUS' && !dimSide ? (al.state === 'CONFIRMED' ? '#dc2626' : '#d97706') : c.bg;
+      return `<div class="led-px ${isHere ? 'is-here' : ''} ${dimSide ? 'is-dim' : ''}" style="background:${bg};color:${c.fg};" title="Segmen ${segNum}/8: ${c.name}${isHere ? ' (Posisi unit)' : ''}">${segNum}</div>`;
+    }).join('');
+
+    if (note) {
+      if (isNearAlert) {
+        const catLbl = CATEGORY_META[normalizeCategory(al.type)]?.label || al.type;
+        const turnLbl = turn === 'KANAN' ? 'BELOK KANAN (LED 5–8)' : (turn === 'KIRI' ? 'BELOK KIRI (LED 1–4)' : 'LURUS DEPAN');
+        note.textContent = `ALERT ${al.dist} m \u2022 ${catLbl} \u2022 ${turnLbl}`;
+        note.className = 'led-status-note is-alert';
+      } else if (hazardsAhead.length) {
+        note.textContent = `${rp.devSeg ? `Posisi Seg ${rp.devSeg}/8 \u2022 ` : ''}Gangguan di ${hazardsAhead.join(', ')} (pertimbangkan rute alternatif)`;
+        note.className = 'led-status-note';
+      } else {
+        note.textContent = `${rp.devSeg ? `Posisi Seg ${rp.devSeg}/8 \u2022 ` : ''}Sepanjang rute terpantau lancar`;
+        note.className = 'led-status-note';
+      }
+    }
+  }
+
   function renderAdminDashboard() {
     if (!state.isAdmin) return;
     updateSimulatorUI();
+    renderLedStripPreview();
     const counts = { HALANGAN: 0, MACET: 0, GENANGAN: 0, HUJAN: 0, CLEAR: state.clearedCount };
     let t100 = 0, t50 = 0;
     for (const h of state.hazards) { const c = normalizeCategory(h.type); if (counts[c] !== undefined) counts[c]++; if (computeTrustLevel(h).pct === 100) t100++; else t50++; }
@@ -1042,11 +1107,13 @@
       const hJ = await hR.json(), dJ = await dR.json();
       const nextHaz = (hJ && Array.isArray(hJ.hazards)) ? hJ.hazards.filter(h => String(h.state || '').toUpperCase() !== 'CLEAR') : state.hazards;
       const nextDev = (dJ && Array.isArray(dJ.devices)) ? dJ.devices : state.devices;
-      const sig = JSON.stringify([state.simRunning, nextHaz, nextDev]);
+      const nextPreview = (hJ && 'route_preview' in hJ) ? hJ.route_preview : state.routePreview;
+      const sig = JSON.stringify([state.simRunning, nextHaz, nextDev, nextPreview]);
       if (!force && sig === lastTelemetrySig) return;
       lastTelemetrySig = sig;
       state.hazards = nextHaz;
       state.devices = nextDev;
+      state.routePreview = nextPreview;
       renderAll();
     } catch {}
   }
