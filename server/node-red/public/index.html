@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="/styles.css?v=94" />
+  <link rel="stylesheet" href="/styles.css?v=95" />
 </head>
 <body>
   <section id="landing-view" class="landing-view">
@@ -202,19 +202,17 @@
             <div id="scenario-feedback-banner" class="scenario-feedback hidden"></div>
           </div>
           <div class="sim-bar-actions">
-            <select id="scenario-select" class="glass-select" aria-label="Pilih Skenario atau Rute">
-              <optgroup label="Skenario Uji Tombol &amp; 2 Perangkat">
-                <option value="s1_insiden_2dev" selected>Tombol Merah (Insiden): Alert 2 Perangkat &amp; 50%→100%</option>
-                <option value="s2_arah_filter">Uji Filter Arah: Searah Alert vs Lawan Arah Aman</option>
-                <option value="s3_macet_2zona">Tombol Kuning (Macet): Peringatan Dini 2-Zona (400/650m)</option>
-                <option value="s4_genangan_hujan">Tombol Biru &amp; Putih: Genangan + Hujan LM393</option>
-                <option value="s5_aman_hijau">Tombol Hijau (Aman): Penyelesaian Gangguan &amp; Reset Alert</option>
-                <option value="s6_offline_hitam">Tombol Hitam (Mute/SIM) &amp; Uji LWT Perangkat Fisik</option>
-                <option value="s7_kota_surabaya">Skala Kota: Simulasi Surabaya (8 Unit, 5 Wilayah)</option>
-              </optgroup>
-              <optgroup label="Rute Simulasi &amp; Custom" id="scenario-routes-optgroup">
-                <option value="route:__all__">Semua Rute (Bawaan + Custom)</option>
-              </optgroup>
+            <select id="scenario-select" class="glass-select" aria-label="Pilih Skenario">
+              <option value="s1_insiden_2dev" selected>Tombol Merah (Insiden): Alert 2 Unit &amp; 50%→100%</option>
+              <option value="s2_arah_filter">Uji Arah: Searah Alert vs Lawan Arah Aman</option>
+              <option value="s3_macet_2zona">Tombol Kuning (Macet): Peringatan Dini 2-Zona</option>
+              <option value="s4_genangan_hujan">Tombol Biru &amp; Putih: Genangan + Hujan LM393</option>
+              <option value="s5_aman_hijau">Tombol Hijau (Aman): Penyelesaian &amp; Reset Alert</option>
+              <option value="s6_offline_hitam">Tombol Hitam (Mute/SIM) &amp; Uji LWT Fisik</option>
+              <option value="s7_kota_surabaya">Skala Kota: Simulasi Multi-Unit</option>
+            </select>
+            <select id="scenario-route-select" class="glass-select" aria-label="Pilih Rute">
+              <option value="__all__">Semua Rute Aktif</option>
             </select>
             <button type="button" id="run-scenario-btn" class="btn-sim-control btn-sim-start">Jalankan</button>
             <button type="button" id="toggle-simulator-btn" class="btn-sim-control btn-sim-stop hidden">Hentikan</button>
@@ -464,6 +462,6 @@
   </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
-  <script src="/app.js?v=94"></script>
+  <script src="/app.js?v=95"></script>
 </body>
 </html>

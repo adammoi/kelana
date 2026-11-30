@@ -212,7 +212,7 @@
       inView = state.hazards.filter(h => typeof h.lat === 'number' && bounds.contains([h.lat, h.lon]));
     }
     if (sumEl) {
-      const onlineCount = state.devices.filter(d => d.online && (!d.sim || state.simRunning)).length;
+      const onlineCount = state.devices.filter(d => d.online && (!isVirtualSim(d) || state.simRunning)).length;
       sumEl.textContent = zoomed
         ? `${inView.length} di layar \u2022 ${state.hazards.length} total Surabaya \u2022 ${onlineCount} perangkat aktif`
         : `${state.hazards.length} laporan aktif \u2022 ${onlineCount} perangkat aktif`;
@@ -261,8 +261,12 @@
     return rawHdg === null || rawHdg === undefined || spd < 7;
   }
 
+  function isVirtualSim(d) {
+    return String(d?.id || '').startsWith('sim-');
+  }
+
   function createNodeMarkerIcon(d, hasAlert = false) {
-    const isPhys = !d.sim, bg = isPhys ? '#10b981' : '#0ea5e9', stationary = isNodeStationary(d), hdg = Number(d.last_hdg ?? d.hdg ?? 0);
+    const isPhys = !isVirtualSim(d), bg = isPhys ? '#10b981' : '#0ea5e9', stationary = isNodeStationary(d), hdg = Number(d.last_hdg ?? d.hdg ?? 0);
     const inner = stationary ? '<span style="width:8px;height:8px;border-radius:50%;background:#fff;display:block;"></span>' : `<svg width="13" height="13" viewBox="0 0 24 24" fill="#fff" style="transform:rotate(${hdg}deg);"><polygon points="12 3 19 20 12 16 5 20 12 3"/></svg>`;
     const alertRing = hasAlert ? 'outline:4px solid rgba(239,68,68,0.68);box-shadow:0 0 0 2px #dc2626;' : '';
     return L.divIcon({ className: 'kelana-node-puck', html: `<div style="width:24px;height:24px;border-radius:50%;background:${bg};border:2px solid #fff;display:flex;align-items:center;justify-content:center;${alertRing}">${inner}</div>`, iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12] });
@@ -284,18 +288,20 @@
       if (state.showAdminUnits) {
         for (const d of state.devices) {
           if (!d.online || typeof d.last_lat !== 'number' || typeof d.last_lon !== 'number') continue;
-          if (d.sim && !state.simRunning) continue;
+          const virtual = isVirtualSim(d);
+          if (virtual && !state.simRunning) continue;
           seenNodes.add(d.id);
           const addr = resolveDetailedAddress(d.last_lat, d.last_lon), spd = Number(d.last_spd ?? d.spd ?? 0);
           const stationary = isNodeStationary(d), hdgRound = stationary ? 'null' : String(Math.round(Number(d.last_hdg ?? d.hdg)));
           const al = d.last_alert;
           const hasAlert = Boolean(al && (al.state === 'PENDING' || al.state === 'CONFIRMED'));
-          const iconSig = `${d.sim ? 1 : 0}|${stationary ? 'S' : hdgRound}|${hasAlert ? 1 : 0}`;
+          const iconSig = `${virtual ? 1 : 0}|${stationary ? 'S' : hdgRound}|${hasAlert ? 1 : 0}`;
           const hdgTxt = stationary ? 'Berhenti' : `${hdgRound}\u00b0`;
+          const unitLbl = virtual ? 'Unit Simulasi' : (d.sim_mode ? 'ESP32 Fisik (Mode Rute)' : 'Perangkat Fisik ESP32');
           const alertLine = hasAlert
             ? `<div style="margin-top:5px;padding:3px 7px;border-radius:6px;background:rgba(239,68,68,0.14);color:#b91c1c;font-size:11px;font-weight:700;">ALERT: ${escHtml(CATEGORY_META[normalizeCategory(al.type)]?.label || al.type)} (${al.dist} m \u00b7 ${al.state === 'CONFIRMED' ? '100%' : '50%'})</div>`
             : '<div style="margin-top:4px;font-size:11px;color:#15803d;font-weight:600;">Status Alert: AMAN</div>';
-          const popupHtml = `<div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:205px;"><b>Perangkat ${escHtml(d.id)}</b><div style="font-size:11px;color:${d.sim ? '#0369a1' : '#15803d'};font-weight:700;">${d.sim ? 'Unit Simulasi' : 'Perangkat Fisik ESP32'}</div><div style="font-size:11px;margin-top:4px;">${addr}</div><div style="font-size:11px;color:#475569;margin-top:3px;">Kecepatan: <b>${spd.toFixed(1)} km/jam</b> \u2022 Arah: <b>${hdgTxt}</b></div>${alertLine}</div>`;
+          const popupHtml = `<div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:205px;"><b>Perangkat ${escHtml(d.id)}</b><div style="font-size:11px;color:${virtual ? '#0369a1' : '#15803d'};font-weight:700;">${unitLbl}</div><div style="font-size:11px;margin-top:4px;">${addr}</div><div style="font-size:11px;color:#475569;margin-top:3px;">Kecepatan: <b>${spd.toFixed(1)} km/jam</b> \u2022 Arah: <b>${hdgTxt}</b></div>${alertLine}</div>`;
 
           const existing = adminNodeMarkers.get(d.id);
           if (existing) {
@@ -378,7 +384,7 @@
     const runBtn = document.getElementById('run-scenario-btn');
     const stopBtn = document.getElementById('toggle-simulator-btn');
     if (!badge || !runBtn || !stopBtn) return;
-    const simOnline = state.devices.filter(d => d.online && d.sim).length;
+    const simOnline = state.devices.filter(d => d.online && isVirtualSim(d)).length;
     if (state.simRunning) {
       badge.className = 'sim-status-badge is-on';
       statusTxt.textContent = `Simulator Aktif (${simOnline} unit)`;
@@ -398,85 +404,84 @@
   const SCENARIO_INFO = {
     s1_insiden_2dev: {
       title: 'Tombol Merah (Insiden) — Alert 2 Perangkat Searah',
-      desc: 'Munculkan Insiden instan (0 dtk) di jalur MERR, arahkan 2 ESP32 fisik (atau 2 unit sim) searah mendekati titik. Dalam 4 dtk naik 50% → 100%.',
-      watch: 'Kedua unit searah muncul cincin merah ALERT & buzzer ESP32 menyala bersamaan.'
+      desc: 'Munculkan Insiden instan (0 dtk) pada rute terpilih, arahkan 2 ESP32 fisik (atau unit sim) searah mendekati titik. Dalam 4 dtk naik 50% → 100%.',
+      watch: 'Kedua unit searah muncul cincin merah ALERT & buzzer ESP32 menyala.'
     },
     s2_arah_filter: {
       title: 'Uji Filter Arah (Searah vs Lawan Arah)',
-      desc: 'Unit #1 melaju searah menuju Insiden (dalam 400 m), sementara Unit #2 melaju lawan arah di ruas jalan yang sama.',
+      desc: 'Unit #1 melaju searah menuju Insiden (dalam 400 m), sementara Unit #2 melaju lawan arah di ruas rute terpilih.',
       watch: 'Unit #1 dapat ALERT (cincin merah); Unit #2 tetap AMAN (difilter arah).'
     },
     s3_macet_2zona: {
       title: 'Tombol Kuning (Macet) — Peringatan Dini 2-Zona',
-      desc: 'Aktifkan radius 2-zona (400 m dekat / 650 m dini) dengan laporan Macet instan di Jl. Darmo–Tunjungan.',
-      watch: 'Unit pada jarak ~550 m sudah menerima peringatan dini sebelum masuk radius 400 m.'
+      desc: 'Aktifkan radius 2-zona (400 m dekat / 650 m dini) dengan laporan Macet instan di rute terpilih.',
+      watch: 'Unit di jarak ~550 m menerima peringatan dini sebelum masuk radius 400 m.'
     },
     s4_genangan_hujan: {
       title: 'Tombol Biru & Putih — Genangan + Hujan LM393',
-      desc: 'Munculkan Genangan & Hujan (sensor hujan aktif +0,5 bobot) secara instan di Gubeng–Kertajaya.',
+      desc: 'Munculkan Genangan & Hujan (sensor hujan aktif +0,5 bobot) secara instan pada rute terpilih.',
       watch: 'Lihat verifikasi cepat 100% dan alert masuk ke perangkat yang mendekat.'
     },
     s5_aman_hijau: {
       title: 'Tombol Hijau (Aman/Clear) — Penyelesaian Gangguan',
       desc: 'Munculkan Insiden terverifikasi di depan ESP32 agar alert menyala dulu, lalu tekan Tombol Hijau di ESP32 atau tombol Selesai di tabel.',
-      watch: 'Gangguan tertutup dan status alert perangkat langsung kembali AMAN.'
+      watch: 'Gangguan tertutup dan status alert perangkat kembali AMAN.'
     },
     s6_offline_hitam: {
       title: 'Tombol Hitam (Mute/SIM) & Uji LWT Perangkat Fisik',
-      desc: 'Mode murni perangkat fisik (0 sim). Uji tekan singkat Tombol Hitam (Mute), tahan 3 dtk (SIM_MODE), atau putus Wi-Fi untuk uji LWT & antrean offline.',
+      desc: 'Mode murni perangkat fisik (0 sim) pada rute terpilih. Uji tekan singkat Tombol Hitam (Mute), tahan 3 dtk (SIM_MODE), atau putus Wi-Fi (LWT).',
       watch: 'Hanya unit fisik ESP32 yang tampil tanpa data simulasi.'
     },
     s7_kota_surabaya: {
-      title: 'Skala Kota Surabaya (8 Unit, 5 Wilayah)',
-      desc: 'Jalankan 8 unit melintasi semua rute aktif di 5 wilayah Surabaya (Pusat, Utara, Timur, Selatan, Barat).',
-      watch: 'Cek sebaran laporan per wilayah di Peta Publik dan tab Statistik.'
-    },
-    'route:__all__': {
-      title: 'Semua Rute (Bawaan + Custom)',
-      desc: 'Jalankan simulasi serentak di semua rute tersimpan termasuk rute custom buatanmu.',
-      watch: 'Semua garis hijau rute aktif bersamaan di peta.'
+      title: 'Skala Kota — Simulasi Multi-Unit',
+      desc: 'Jalankan unit simulasi + ESP32 fisik mengikuti semua rute aktif atau 1 rute pilihanmu.',
+      watch: 'Cek sebaran laporan per 5 wilayah di Peta Publik dan tab Statistik.'
     }
   };
 
   function updateScenarioGuide() {
     const el = document.getElementById('scenario-guide-strip');
     const sel = document.getElementById('scenario-select');
+    const rSel = document.getElementById('scenario-route-select');
     if (!el || !sel) return;
-    const val = sel.value || 's4_skala_surabaya';
-    let info = SCENARIO_INFO[val];
-    if (!info && val.startsWith('route:')) {
-      const rid = val.slice(6);
-      const r = rbSavedRoutes[rid];
-      const rName = r?.name || rid;
-      const rKm = r ? Number(r.distance_km || rbCalcKm(r.waypoints || [])).toFixed(2) : '-';
-      const rWil = r?.wilayah || 'Surabaya';
-      info = {
-        title: `Rute Pilihan: ${rName}`,
-        desc: `Menjalankan unit simulasi khusus mengikuti polyline jalan asli ${rName} (${rWil}, ${rKm} km).`,
-        watch: 'Unit dan laporan akan muncul tepat di sepanjang garis hijau rute ini.'
-      };
-    }
-    if (!info) info = SCENARIO_INFO.s1_insiden_2dev;
-    el.innerHTML = `<span><strong>${escHtml(info.title)}:</strong> ${escHtml(info.desc)}</span><span class="sg-note">Amati: ${escHtml(info.watch)}</span>`;
+    const val = sel.value || 's1_insiden_2dev';
+    const info = SCENARIO_INFO[val] || SCENARIO_INFO.s1_insiden_2dev;
+    const rVal = rSel ? rSel.value : '__all__';
+    const rName = rVal === '__all__' ? 'Semua Rute / Rute Utama' : (rbSavedRoutes[rVal]?.name || rVal);
+    const physOnline = state.devices.filter(d => !isVirtualSim(d) && d.online).map(d => d.id);
+    const physHint = physOnline.length
+      ? `ESP32 fisik online (${physOnline.length}): ${physOnline.join(', ')} siap spawn otomatis.`
+      : 'Belum ada ESP32 fisik online (tetap berjalan dengan unit simulasi).';
+    el.innerHTML = `<span><strong>${escHtml(info.title)}</strong> (${escHtml(rName)}): ${escHtml(info.desc)}</span><span class="sg-note">Amati: ${escHtml(info.watch)} \u2022 ${escHtml(physHint)}</span>`;
   }
 
   function populateScenarioSelectWithRoutes() {
-    const grp = document.getElementById('scenario-routes-optgroup');
-    const sel = document.getElementById('scenario-select');
-    if (!grp || !sel) return;
-    const prevVal = sel.value;
+    const rSel = document.getElementById('scenario-route-select');
+    if (!rSel) return;
+    const prevVal = rSel.value;
     const entries = Object.entries(rbSavedRoutes);
     const customList = entries.filter(([, r]) => !r.builtin);
     const builtinList = entries.filter(([, r]) => r.builtin);
-    let html = '<option value="route:__all__">Semua Rute (Bawaan + Custom)</option>';
-    for (const [id, r] of customList) {
-      html += `<option value="route:${escHtml(id)}">Rute Custom: ${escHtml(r.name || id)}</option>`;
+    let html = '';
+    if (customList.length) {
+      html += '<optgroup label="Rute Custom">';
+      for (const [id, r] of customList) html += `<option value="${escHtml(id)}">Custom: ${escHtml(r.name || id)}</option>`;
+      html += '</optgroup>';
     }
-    for (const [id, r] of builtinList) {
-      html += `<option value="route:${escHtml(id)}">Rute: ${escHtml(r.name || id)}</option>`;
+    if (builtinList.length) {
+      html += '<optgroup label="Rute Bawaan Surabaya">';
+      for (const [id, r] of builtinList) html += `<option value="${escHtml(id)}">${escHtml(r.name || id)}</option>`;
+      html += '</optgroup>';
     }
-    grp.innerHTML = html;
-    if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) sel.value = prevVal;
+    html += '<option value="__all__">Semua Rute Aktif (Skala Kota)</option>';
+    rSel.innerHTML = html;
+    if (prevVal && Array.from(rSel.options).some(o => o.value === prevVal)) {
+      rSel.value = prevVal;
+    } else if (customList.length) {
+      rSel.value = customList[0][0];
+    } else if (builtinList.length) {
+      rSel.value = builtinList[0][0];
+    }
     updateScenarioGuide();
   }
 
@@ -500,9 +505,12 @@
         if (typeof data.running === 'boolean') state.simRunning = data.running;
         if (Array.isArray(data.activeTracks)) { state.activeTracks = data.activeTracks; renderAdminTracks(); }
         const sel = document.getElementById('scenario-select');
-        if (sel && data.activeScenario) {
-          const targetVal = data.activeScenario.startsWith('custom:') ? `route:${data.activeScenario.slice(7)}` : data.activeScenario;
-          if (Array.from(sel.options).some(o => o.value === targetVal)) sel.value = targetVal;
+        const rSel = document.getElementById('scenario-route-select');
+        if (sel && data.activeScenario && Array.from(sel.options).some(o => o.value === data.activeScenario)) {
+          sel.value = data.activeScenario;
+        }
+        if (rSel && data.activeRouteId && Array.from(rSel.options).some(o => o.value === data.activeRouteId)) {
+          rSel.value = data.activeRouteId;
         }
         updateSimulatorUI();
         updateScenarioGuide();
@@ -534,22 +542,19 @@
   }
 
   async function runSelectedScenario() {
-    const sel = document.getElementById('scenario-select'), btn = document.getElementById('run-scenario-btn');
-    const scenId = sel ? sel.value : 's4_skala_surabaya';
-    if (scenId.startsWith('route:')) {
-      const rid = scenId.slice(6);
-      btn.disabled = true; btn.textContent = 'Memuat...';
-      await runSavedRouteById(rid, rid === '__all__' ? 10 : undefined);
-      btn.disabled = false;
-      updateSimulatorUI();
-      return;
-    }
-    const scenLabel = sel && sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : scenId;
+    const sel = document.getElementById('scenario-select'), rSel = document.getElementById('scenario-route-select'), btn = document.getElementById('run-scenario-btn');
+    const scenId = sel ? sel.value : 's1_insiden_2dev';
+    const routeId = rSel ? rSel.value : '__all__';
     btn.disabled = true; btn.textContent = 'Memuat...';
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 6000);
     try {
-      const res = await fetch(`/api/admin/scenarios/${encodeURIComponent(scenId)}/start`, { method: 'POST', signal: ctrl.signal });
+      const res = await fetch(`/api/admin/scenarios/${encodeURIComponent(scenId)}/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ routeId }),
+        signal: ctrl.signal
+      });
       clearTimeout(timer);
       const data = res.ok ? await res.json() : null;
       state.simRunning = data ? Boolean(data.running) : true;
@@ -558,10 +563,11 @@
         renderAdminTracks();
         if (adminMap && state.activeTracks.length) {
           const allPts = state.activeTracks.flat();
-          if (allPts.length >= 2) adminMap.fitBounds(L.latLngBounds(allPts), { padding: [36, 36], maxZoom: 14 });
+          if (allPts.length >= 2) adminMap.fitBounds(L.latLngBounds(allPts), { padding: [36, 36], maxZoom: 15 });
         }
       }
-      showScenarioFeedback(`Skenario aktif: ${scenLabel}`);
+      const devNote = data?.physicalDevices?.length ? ` \u2022 cmd dikirim ke ${data.physicalDevices.join(', ')}` : '';
+      showScenarioFeedback(`Aktif: ${data?.label || scenId}${devNote}`);
       syncRuntimeConfigUI();
     } catch {
       clearTimeout(timer);
@@ -721,10 +727,11 @@
       const tagTxt = !filterable ? 'Terselesaikan' : (isSel ? 'Filter aktif' : 'Klik filter');
       return `<article class="hw-stat-card glass-card ${filterable ? 'is-filterable' : ''} ${isSel ? 'is-selected' : ''}" ${filterable ? `data-admin-cat="${k}" role="button" tabindex="0"` : ''}><div class="hw-card-left"><span class="cat-icon-chip" style="background:${m.color};color:${m.fg};${m.border ? `border:1.5px solid ${m.border};` : ''}">${m.svg}</span><div><div class="hw-stat-label">${m.label}</div><span class="hw-btn-tag">${tagTxt}</span></div></div><div class="hw-stat-value">${counts[k]}</div></article>`;
     }).join('');
-    const activeNodes = state.devices.filter(d => d.online && (!d.sim || state.simRunning)).length;
+    const activeNodes = state.devices.filter(d => d.online && (!isVirtualSim(d) || state.simRunning)).length;
     document.getElementById('stat-trust-100').textContent = `${t100} titik`;
     document.getElementById('stat-trust-50').textContent = `${t50} titik`;
     document.getElementById('stat-nodes-online').textContent = `${activeNodes} unit`;
+    updateScenarioGuide();
 
     const filteredHaz = state.adminCatFilter === 'ALL'
       ? state.hazards
@@ -1248,15 +1255,18 @@
       state.simRunning = true;
       state.activeTracks = Array.isArray(d.activeTracks) ? d.activeTracks : [];
       populateScenarioSelectWithRoutes();
+      const rSel = document.getElementById('scenario-route-select');
+      if (rSel && Array.from(rSel.options).some(o => o.value === rid)) rSel.value = rid;
       const sel = document.getElementById('scenario-select');
-      if (sel && Array.from(sel.options).some(o => o.value === `route:${rid}`)) sel.value = `route:${rid}`;
+      if (sel) sel.value = 's7_kota_surabaya';
       switchAdminTab('live');
       renderAdminTracks();
       if (adminMap && state.activeTracks.length) {
         const allPts = state.activeTracks.flat();
         if (allPts.length >= 2) adminMap.fitBounds(L.latLngBounds(allPts), { padding: [36, 36], maxZoom: 15 });
       }
-      showScenarioFeedback(`Rute aktif: ${d.label || rid} (${d.count || cnt} unit)`);
+      const devNote = d.physicalDevices?.length ? ` \u2022 cmd dikirim ke ${d.physicalDevices.join(', ')}` : '';
+      showScenarioFeedback(`Rute aktif: ${d.label || rid} (${d.count || cnt} unit)${devNote}`);
       updateSimulatorUI();
       updateScenarioGuide();
       setTimeout(() => fetchTelemetry(true), 600);
@@ -1511,6 +1521,7 @@
     renderAdminDashboard();
   });
   document.getElementById('scenario-select')?.addEventListener('change', updateScenarioGuide);
+  document.getElementById('scenario-route-select')?.addEventListener('change', updateScenarioGuide);
 
   document.getElementById('run-scenario-btn').addEventListener('click', runSelectedScenario);
   document.getElementById('toggle-simulator-btn').addEventListener('click', toggleSimulator);
