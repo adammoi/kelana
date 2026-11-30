@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="/styles.css?v=91" />
+  <link rel="stylesheet" href="/styles.css?v=92" />
 </head>
 <body>
   <section id="landing-view" class="landing-view">
@@ -194,6 +194,7 @@
           <button type="button" class="admin-tab-btn active" data-admin-tab="live">Live Monitor</button>
           <button type="button" class="admin-tab-btn" data-admin-tab="stats">Statistik</button>
           <button type="button" class="admin-tab-btn" data-admin-tab="history">Riwayat</button>
+          <button type="button" class="admin-tab-btn" data-admin-tab="routes">Rute Simulasi</button>
         </nav>
         <div class="topbar-right">
           <button type="button" id="admin-open-public-portal-btn" class="btn-glass-pill">Peta Publik</button>
@@ -225,7 +226,7 @@
               <option value="s4_skala_surabaya" selected>Skenario 4: Simulasi Surabaya (10 Unit)</option>
             </select>
             <button type="button" id="run-scenario-btn" class="btn-sim-control btn-sim-start">Jalankan</button>
-            <button type="button" id="toggle-simulator-btn" class="btn-sim-control btn-sim-stop">Matikan</button>
+            <button type="button" id="toggle-simulator-btn" class="btn-sim-control btn-sim-stop hidden">Hentikan</button>
           </div>
         </section>
 
@@ -359,6 +360,79 @@
           </div>
         </div>
       </div>
+
+      <div id="admin-panel-routes" class="admin-subpanel hidden">
+        <div class="glass-toolbar glass-card">
+          <div>
+            <h2 class="toolbar-title">Generator Rute Simulasi (Polyline Jalan Asli)</h2>
+            <p class="toolbar-sub">Klik beberapa titik di peta untuk membentuk rute jalan raya otomatis via OSRM, atau tempel tautan/polyline Google Maps.</p>
+          </div>
+          <span class="card-hint" id="rb-stats-hint">0 titik • 0,00 km</span>
+        </div>
+
+        <section class="route-builder-grid">
+          <div class="admin-map-card glass-card">
+            <div class="card-head rb-map-toolbar">
+              <label class="rb-check-label">
+                <input type="checkbox" id="rb-snap-toggle" checked />
+                <span>Ikuti Jalan Asli (OSRM)</span>
+              </label>
+              <div class="action-btn-group">
+                <button type="button" id="rb-undo-btn" class="btn-preset-sm">Undo Titik</button>
+                <button type="button" id="rb-clear-btn" class="btn-preset-sm">Bersihkan</button>
+              </div>
+            </div>
+            <div id="route-builder-map" class="admin-map-canvas rb-map-canvas"></div>
+            <details class="rb-import-box">
+              <summary>Import dari Google Maps / Encoded Polyline / JSON</summary>
+              <div class="rb-import-body">
+                <textarea id="rb-import-input" rows="2" class="rb-textarea" placeholder="Tempel URL Google Maps (maps/dir/...), Google Encoded Polyline, atau JSON [[lat,lon],...]"></textarea>
+                <button type="button" id="rb-import-btn" class="btn-preset-sm">Muat ke Peta</button>
+              </div>
+            </details>
+          </div>
+
+          <div class="rb-side-col">
+            <div class="glass-card rb-form-card">
+              <div class="card-head"><h3>Simpan &amp; Jalankan Rute</h3><span class="card-hint" id="rb-wilayah-auto">Wilayah otomatis</span></div>
+              <div class="rb-form-body">
+                <label class="field-label">
+                  <span>Nama Rute</span>
+                  <input type="text" id="rb-name-input" placeholder="Contoh: MERR - PENS - Kertajaya" />
+                </label>
+                <div class="rb-form-row">
+                  <label class="field-label" style="flex:1;">
+                    <span>Wilayah Surabaya</span>
+                    <select id="rb-wilayah-select" class="glass-select">
+                      <option value="AUTO" selected>Otomatis dari Peta</option>
+                      <option value="Surabaya Pusat">Surabaya Pusat</option>
+                      <option value="Surabaya Timur">Surabaya Timur</option>
+                      <option value="Surabaya Selatan">Surabaya Selatan</option>
+                      <option value="Surabaya Utara">Surabaya Utara</option>
+                      <option value="Surabaya Barat">Surabaya Barat</option>
+                    </select>
+                  </label>
+                  <label class="field-label" style="width:110px;">
+                    <span>Unit Simulasi</span>
+                    <input type="number" id="rb-count-input" value="4" min="1" max="20" />
+                  </label>
+                </div>
+                <div id="rb-feedback" class="scenario-feedback hidden"></div>
+                <div class="action-btn-group">
+                  <button type="button" id="rb-save-run-btn" class="btn-sim-control btn-sim-start">Simpan &amp; Jalankan</button>
+                  <button type="button" id="rb-save-btn" class="btn-sim-control btn-sim-secondary">Simpan Rute</button>
+                  <button type="button" id="rb-copy-btn" class="btn-preset-sm" style="height:38px;">Salin JSON</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-table-card glass-card">
+              <div class="card-head"><h3>Rute Tersimpan</h3><span class="card-hint" id="rb-saved-count">0 rute</span></div>
+              <div id="rb-saved-list" class="rb-saved-list"></div>
+            </div>
+          </div>
+        </section>
+      </div>
     </main>
   </section>
 
@@ -381,6 +455,6 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
-  <script src="/app.js?v=91"></script>
+  <script src="/app.js?v=92"></script>
 </body>
 </html>

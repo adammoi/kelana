@@ -378,15 +378,25 @@
   }
 
   function updateSimulatorUI() {
-    const badge = document.getElementById('sim-status-badge'), statusTxt = document.getElementById('sim-status-text'), btn = document.getElementById('toggle-simulator-btn');
-    if (!badge || !btn) return;
+    const badge = document.getElementById('sim-status-badge');
+    const statusTxt = document.getElementById('sim-status-text');
+    const runBtn = document.getElementById('run-scenario-btn');
+    const stopBtn = document.getElementById('toggle-simulator-btn');
+    if (!badge || !runBtn || !stopBtn) return;
     const simOnline = state.devices.filter(d => d.online && d.sim).length;
     if (state.simRunning) {
-      badge.className = 'sim-status-badge is-on'; statusTxt.textContent = `Simulator Aktif (${simOnline} unit)`;
-      btn.className = 'btn-sim-control btn-sim-stop'; btn.textContent = 'Matikan';
+      badge.className = 'sim-status-badge is-on';
+      statusTxt.textContent = `Simulator Aktif (${simOnline} unit)`;
+      runBtn.className = 'btn-sim-control btn-sim-secondary';
+      runBtn.textContent = 'Ganti Skenario';
+      stopBtn.className = 'btn-sim-control btn-sim-stop';
+      stopBtn.textContent = 'Hentikan';
     } else {
-      badge.className = 'sim-status-badge is-off'; statusTxt.textContent = 'Simulator Nonaktif (Mode Lapangan)';
-      btn.className = 'btn-sim-control btn-sim-start'; btn.textContent = 'Hidupkan';
+      badge.className = 'sim-status-badge is-off';
+      statusTxt.textContent = 'Simulator Nonaktif (Mode Lapangan)';
+      runBtn.className = 'btn-sim-control btn-sim-start';
+      runBtn.textContent = 'Jalankan';
+      stopBtn.className = 'btn-sim-control btn-sim-stop hidden';
     }
   }
 
@@ -394,14 +404,19 @@
     if (!adminMap || !adminTrackLayer) return;
     adminTrackLayer.clearLayers();
     for (const pts of state.activeTracks || []) {
-      if (Array.isArray(pts) && pts.length >= 2) L.polyline(pts, { color: '#22c55e', weight: 3.5, dashArray: '7, 7', opacity: 0.85 }).addTo(adminTrackLayer);
+      if (Array.isArray(pts) && pts.length >= 2) L.polyline(pts, { color: '#15803d', weight: 3.5, dashArray: '7, 7', opacity: 0.88 }).addTo(adminTrackLayer);
     }
   }
 
   async function fetchSimulatorStatus() {
     try {
       const res = await fetch('/api/admin/simulator');
-      if (res.ok) { const data = await res.json(); if (typeof data.running === 'boolean') { state.simRunning = data.running; updateSimulatorUI(); } }
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.running === 'boolean') state.simRunning = data.running;
+        if (Array.isArray(data.activeTracks)) { state.activeTracks = data.activeTracks; renderAdminTracks(); }
+        updateSimulatorUI();
+      }
     } catch {}
   }
 
@@ -442,25 +457,28 @@
       clearTimeout(timer);
       showScenarioFeedback('Perintah skenario dikirim ke broker.', false);
     } finally {
-      btn.disabled = false; btn.textContent = 'Jalankan';
-      updateSimulatorUI(); fetchTelemetry(); fetchRouteIntelligence();
+      btn.disabled = false;
+      updateSimulatorUI(); fetchTelemetry(true); fetchRouteIntelligence();
     }
   }
 
   async function toggleSimulator() {
     const btn = document.getElementById('toggle-simulator-btn');
-    if (state.simRunning) {
-      btn.disabled = true; btn.textContent = 'Mematikan...';
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 5000);
-      await fetch('/api/admin/scenarios/stop', { method: 'POST', signal: ctrl.signal }).catch(() => {});
-      clearTimeout(timer);
-      state.simRunning = false; state.activeTracks = []; renderAdminTracks();
-      showScenarioFeedback('Simulator dimatikan. Perangkat kembali ke mode lapangan.');
-      btn.disabled = false; updateSimulatorUI(); fetchTelemetry();
-    } else {
-      await runSelectedScenario();
-    }
+    if (!state.simRunning) return runSelectedScenario();
+    btn.disabled = true; btn.textContent = 'Menghentikan...';
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    await fetch('/api/admin/scenarios/stop', { method: 'POST', signal: ctrl.signal }).catch(() => {});
+    clearTimeout(timer);
+    state.simRunning = false;
+    state.activeTracks = [];
+    state.hazards = state.hazards.filter(h => !h.sim && !String(h.reporter_id || '').startsWith('sim-'));
+    renderAdminTracks();
+    showScenarioFeedback('Simulator dihentikan. Laporan simulasi dibersihkan, perangkat fisik tetap aktif.');
+    btn.disabled = false;
+    updateSimulatorUI();
+    renderAll();
+    setTimeout(() => fetchTelemetry(true), 350);
   }
 
   async function fetchRouteIntelligence() {
@@ -935,6 +953,227 @@
     renderAll();
   }
 
+  let rbMap = null, rbBaseLayers = [], rbLayer = null;
+  let rbAnchors = [], rbPolyline = [], rbDistKm = 0, rbSavedRoutes = {}, rbSnapping = false;
+
+  function rbCalcKm(pts) {
+    let m = 0;
+    for (let i = 1; i < pts.length; i++) m += haversineMeters(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+    return Number((m / 1000).toFixed(2));
+  }
+
+  function rbSimplify(pts, eps = 0.00009) {
+    if (pts.length <= 2) return pts;
+    const distSq = (p, a, b) => {
+      let x = a[0], y = a[1], dx = b[0] - x, dy = b[1] - y;
+      if (dx || dy) {
+        const t = Math.max(0, Math.min(1, ((p[0] - x) * dx + (p[1] - y) * dy) / (dx * dx + dy * dy)));
+        x += dx * t; y += dy * t;
+      }
+      return (p[0] - x) ** 2 + (p[1] - y) ** 2;
+    };
+    let maxD = 0, idx = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const d = distSq(pts[i], pts[0], pts[pts.length - 1]);
+      if (d > maxD) { maxD = d; idx = i; }
+    }
+    if (maxD > eps * eps) {
+      return rbSimplify(pts.slice(0, idx + 1), eps).slice(0, -1).concat(rbSimplify(pts.slice(idx), eps));
+    }
+    return [pts[0], pts[pts.length - 1]];
+  }
+
+  function decodeGooglePolyline(str) {
+    let index = 0, lat = 0, lng = 0;
+    const coords = [];
+    while (index < str.length) {
+      let b, shift = 0, result = 0;
+      do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && index < str.length);
+      lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+      shift = 0; result = 0;
+      do { b = str.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && index < str.length);
+      lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+      coords.push([Number((lat / 1e5).toFixed(6)), Number((lng / 1e5).toFixed(6))]);
+    }
+    return coords.filter(([la, lo]) => Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180);
+  }
+
+  function showRbFeedback(msg, isError = false) {
+    const el = document.getElementById('rb-feedback');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = isError ? 'scenario-feedback is-error' : 'scenario-feedback';
+  }
+
+  function drawRbOverlay() {
+    if (!rbMap || !rbLayer) return;
+    rbLayer.clearLayers();
+    if (rbPolyline.length >= 2) {
+      L.polyline(rbPolyline, { color: '#15803d', weight: 4.5, opacity: 0.92 }).addTo(rbLayer);
+    }
+    rbAnchors.forEach((pt, i) => {
+      const mk = L.marker(pt, {
+        draggable: true,
+        icon: L.divIcon({ className: '', html: `<div class="rb-pin-num">${i + 1}</div>`, iconSize: [24, 24], iconAnchor: [12, 12] })
+      }).addTo(rbLayer);
+      mk.on('dragend', () => {
+        const ll = mk.getLatLng();
+        rbAnchors[i] = [Number(ll.lat.toFixed(6)), Number(ll.lng.toFixed(6))];
+        rebuildRouteGeometry();
+      });
+    });
+    rbDistKm = rbCalcKm(rbPolyline);
+    const hint = document.getElementById('rb-stats-hint');
+    if (hint) hint.textContent = `${rbPolyline.length} titik \u2022 ${rbDistKm.toFixed(2)} km${rbSnapping ? ' (menyesuaikan jalan...)' : ''}`;
+    const wilAuto = document.getElementById('rb-wilayah-auto');
+    if (wilAuto) {
+      if (rbPolyline.length >= 2) {
+        const mid = rbPolyline[Math.floor(rbPolyline.length / 2)];
+        wilAuto.textContent = wilayahSurabaya(mid[0], mid[1]);
+      } else {
+        wilAuto.textContent = 'Wilayah otomatis';
+      }
+    }
+  }
+
+  async function rebuildRouteGeometry() {
+    const snap = document.getElementById('rb-snap-toggle')?.checked ?? true;
+    if (rbAnchors.length < 2 || !snap) {
+      rbPolyline = rbAnchors.map(p => [...p]);
+      drawRbOverlay();
+      return;
+    }
+    rbSnapping = true;
+    drawRbOverlay();
+    try {
+      const coords = rbAnchors.map(([la, lo]) => `${lo},${la}`).join(';');
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 7000);
+      const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) throw new Error('OSRM error');
+      const data = await res.json();
+      const raw = data?.routes?.[0]?.geometry?.coordinates;
+      if (!Array.isArray(raw) || raw.length < 2) throw new Error('No route');
+      const latLons = raw.map(([lo, la]) => [Number(la.toFixed(6)), Number(lo.toFixed(6))]);
+      rbPolyline = rbSimplify(latLons, 0.00009);
+    } catch {
+      rbPolyline = rbAnchors.map(p => [...p]);
+      showRbFeedback('OSRM tidak terjangkau, memakai garis lurus antar titik.', true);
+    } finally {
+      rbSnapping = false;
+      drawRbOverlay();
+    }
+  }
+
+  function escHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function renderSavedRoutesList() {
+    const listEl = document.getElementById('rb-saved-list');
+    const cntEl = document.getElementById('rb-saved-count');
+    if (!listEl) return;
+    const entries = Object.entries(rbSavedRoutes);
+    if (cntEl) cntEl.textContent = `${entries.length} rute`;
+    listEl.innerHTML = entries.length === 0
+      ? '<div class="incident-card"><p class="inc-address">Belum ada rute tersimpan.</p></div>'
+      : entries.map(([id, r]) => {
+          const pts = Array.isArray(r.waypoints) ? r.waypoints : [];
+          const km = Number(r.distance_km || rbCalcKm(pts)).toFixed(2);
+          const wil = r.wilayah || (pts.length ? wilayahSurabaya(pts[Math.floor(pts.length / 2)][0], pts[Math.floor(pts.length / 2)][1]) : 'Surabaya');
+          const eid = escHtml(id);
+          const delBtn = r.builtin ? '' : `<button type="button" class="btn-resolve-row rb-act-del" data-rid="${eid}">Hapus</button>`;
+          return `<div class="rb-route-item" data-rid="${eid}"><div class="rb-route-meta"><div class="rb-route-name">${escHtml(r.name || id)}</div><div class="rb-route-sub">${escHtml(wil)} \u2022 ${km} km \u2022 ${pts.length} titik${r.builtin ? ' \u2022 Bawaan' : ''}</div></div><div class="action-btn-group"><button type="button" class="btn-preset-sm rb-act-preview" data-rid="${eid}">Lihat</button><button type="button" class="btn-confirm-row rb-act-run" data-rid="${eid}">Jalankan</button>${delBtn}</div></div>`;
+        }).join('');
+  }
+
+  async function loadSavedRoutes() {
+    try {
+      const res = await fetch('/api/admin/routes');
+      if (res.ok) {
+        const d = await res.json();
+        if (d && d.routes) rbSavedRoutes = d.routes;
+      }
+    } catch {}
+    renderSavedRoutesList();
+  }
+
+  function initRouteBuilderMap() {
+    if (!rbMap) {
+      rbMap = L.map('route-builder-map', { zoomControl: true, attributionControl: false, preferCanvas: true, fadeAnimation: false }).setView(SURABAYA_CENTER, CITY_ZOOM);
+      applyMinimalistBaseTiles(rbMap, rbBaseLayers);
+      rbLayer = L.layerGroup().addTo(rbMap);
+      rbMap.on('click', (e) => {
+        rbAnchors.push([Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6))]);
+        rebuildRouteGeometry();
+      });
+    }
+    setTimeout(() => rbMap.invalidateSize(), 80);
+    loadSavedRoutes();
+  }
+
+  function switchAdminTab(t) {
+    ['live','stats','history','routes'].forEach(k => document.getElementById(`admin-panel-${k}`).classList.toggle('hidden', k !== t));
+    document.querySelectorAll('.admin-tab-btn').forEach(x => x.classList.toggle('active', x.dataset.adminTab === t));
+    if (t === 'live' && adminMap) setTimeout(() => { adminMap.invalidateSize(); renderAdminTracks(); }, 60);
+    if (t === 'stats') loadInfluxStats(state.statsRange);
+    if (t === 'history') loadInfluxHistory();
+    if (t === 'routes') initRouteBuilderMap();
+  }
+
+  async function runSavedRouteById(rid, customCount) {
+    const cnt = customCount || Number(document.getElementById('rb-count-input')?.value || 4);
+    try {
+      const res = await fetch(`/api/admin/routes/${encodeURIComponent(rid)}/run`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ count: cnt })
+      });
+      const d = res.ok ? await res.json() : null;
+      if (!d || !d.ok) {
+        showRbFeedback(d?.error || 'Gagal menjalankan rute pada server.', true);
+        return;
+      }
+      state.simRunning = true;
+      state.activeTracks = Array.isArray(d.activeTracks) ? d.activeTracks : [];
+      switchAdminTab('live');
+      renderAdminTracks();
+      if (adminMap && state.activeTracks[0]?.length >= 2) {
+        adminMap.fitBounds(L.latLngBounds(state.activeTracks[0]), { padding: [36, 36], maxZoom: 15 });
+      }
+      showScenarioFeedback(`Rute aktif: ${d.label || rid} (${cnt} unit)`);
+      updateSimulatorUI();
+      setTimeout(() => fetchTelemetry(true), 600);
+    } catch {
+      showRbFeedback('Server tidak merespons perintah jalankan rute.', true);
+    }
+  }
+
+  async function saveCurrentRoute(andRun = false) {
+    const name = (document.getElementById('rb-name-input')?.value || '').trim();
+    if (!name) { showRbFeedback('Isi nama rute terlebih dahulu.', true); return; }
+    if (rbPolyline.length < 2) { showRbFeedback('Klik minimal 2 titik di peta untuk membentuk rute.', true); return; }
+    const selWil = document.getElementById('rb-wilayah-select')?.value || 'AUTO';
+    const mid = rbPolyline[Math.floor(rbPolyline.length / 2)];
+    const wilayah = selWil === 'AUTO' ? wilayahSurabaya(mid[0], mid[1]) : selWil;
+    try {
+      const res = await fetch('/api/admin/routes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, wilayah, distance_km: rbDistKm, waypoints: rbPolyline })
+      });
+      const d = res.ok ? await res.json() : null;
+      if (!d || !d.ok) { showRbFeedback(d?.error || 'Server belum mendukung simpan rute.', true); return; }
+      rbSavedRoutes = d.routes || rbSavedRoutes;
+      renderSavedRoutesList();
+      showRbFeedback(`Rute "${name}" tersimpan (${rbPolyline.length} titik, ${rbDistKm.toFixed(2)} km).`);
+      if (andRun) await runSavedRouteById(d.id);
+    } catch {
+      showRbFeedback('Gagal menghubungi server untuk menyimpan rute.', true);
+    }
+  }
+
   function applyTheme(t) {
     state.theme = t; localStorage.setItem('kelana_theme', t); document.documentElement.setAttribute('data-theme', t);
     const icon = t === 'dark' ? SUN_SVG : MOON_SVG, lbl = t === 'dark' ? 'Terang' : 'Gelap';
@@ -942,6 +1181,7 @@
     document.getElementById('admin-theme-icon').innerHTML = icon; document.getElementById('admin-theme-label').textContent = lbl;
     if (publicMap) applyMinimalistBaseTiles(publicMap, publicBaseLayers);
     if (adminMap) applyMinimalistBaseTiles(adminMap, adminBaseLayers);
+    if (rbMap) applyMinimalistBaseTiles(rbMap, rbBaseLayers);
     if (redrawBeamsStatic) redrawBeamsStatic();
   }
 
@@ -965,14 +1205,93 @@
     if (t === 'history') { fetchPortalHistory(); renderPortalHistoryList(); }
     document.getElementById('portal-sidebar').classList.remove('collapsed');
   }));
-  document.querySelectorAll('.admin-tab-btn').forEach(b => b.addEventListener('click', () => {
-    const t = b.dataset.adminTab;
-    ['live','stats','history'].forEach(k => document.getElementById(`admin-panel-${k}`).classList.toggle('hidden', k !== t));
-    document.querySelectorAll('.admin-tab-btn').forEach(x => x.classList.toggle('active', x.dataset.adminTab === t));
-    if (t === 'live' && adminMap) setTimeout(() => adminMap.invalidateSize(), 60);
-    if (t === 'stats') loadInfluxStats(state.statsRange);
-    if (t === 'history') loadInfluxHistory();
-  }));
+  document.querySelectorAll('.admin-tab-btn').forEach(b => b.addEventListener('click', () => switchAdminTab(b.dataset.adminTab)));
+
+  document.getElementById('rb-snap-toggle')?.addEventListener('change', rebuildRouteGeometry);
+  document.getElementById('rb-undo-btn')?.addEventListener('click', () => { rbAnchors.pop(); rebuildRouteGeometry(); });
+  document.getElementById('rb-clear-btn')?.addEventListener('click', () => { rbAnchors = []; rbPolyline = []; drawRbOverlay(); });
+  document.getElementById('rb-save-btn')?.addEventListener('click', () => saveCurrentRoute(false));
+  document.getElementById('rb-save-run-btn')?.addEventListener('click', () => saveCurrentRoute(true));
+  document.getElementById('rb-copy-btn')?.addEventListener('click', async () => {
+    if (rbPolyline.length < 2) { showRbFeedback('Belum ada rute untuk disalin.', true); return; }
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(rbPolyline));
+      showRbFeedback(`JSON polyline (${rbPolyline.length} titik) disalin ke clipboard.`);
+    } catch {
+      showRbFeedback('Gagal menyalin otomatis. Salin dari konsol atau simpan rute.', true);
+    }
+  });
+  document.getElementById('rb-import-btn')?.addEventListener('click', () => {
+    const raw = (document.getElementById('rb-import-input')?.value || '').trim();
+    if (!raw) { showRbFeedback('Tempel URL Google Maps, encoded polyline, atau JSON dulu.', true); return; }
+    if (raw.startsWith('[')) {
+      try {
+        const arr = JSON.parse(raw).map(p => [Number(p[0]), Number(p[1])]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+        if (arr.length >= 2) {
+          rbAnchors = [arr[0], arr[arr.length - 1]];
+          rbPolyline = arr;
+          drawRbOverlay();
+          if (rbMap) rbMap.fitBounds(L.latLngBounds(rbPolyline), { padding: [30, 30] });
+          showRbFeedback(`JSON dimuat (${arr.length} titik).`);
+          return;
+        }
+      } catch {}
+    }
+    if (raw.includes('google.com/maps') || raw.includes('maps.app.goo.gl') || /!3d-?\d+\.\d+!4d-?\d+\.\d+/.test(raw)) {
+      const pts = [];
+      for (const m of raw.matchAll(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/g)) pts.push([Number(m[1]), Number(m[2])]);
+      if (pts.length < 2) {
+        for (const m of raw.matchAll(/\/(-?\d+\.\d+),\s*(-?\d+\.\d+)/g)) pts.push([Number(m[1]), Number(m[2])]);
+      }
+      if (pts.length >= 2) {
+        rbAnchors = pts;
+        rebuildRouteGeometry().then(() => { if (rbMap && rbPolyline.length >= 2) rbMap.fitBounds(L.latLngBounds(rbPolyline), { padding: [30, 30] }); });
+        showRbFeedback(`Koordinat dari URL Google Maps dimuat (${pts.length} titik).`);
+        return;
+      }
+      showRbFeedback('URL pendek tidak berisi koordinat. Buka di browser lalu salin URL lengkap (maps/dir/...).', true);
+      return;
+    }
+    const decoded = decodeGooglePolyline(raw);
+    if (decoded.length >= 2) {
+      rbAnchors = [decoded[0], decoded[decoded.length - 1]];
+      rbPolyline = rbSimplify(decoded, 0.00009);
+      drawRbOverlay();
+      if (rbMap) rbMap.fitBounds(L.latLngBounds(rbPolyline), { padding: [30, 30] });
+      showRbFeedback(`Encoded polyline didecode (${rbPolyline.length} titik).`);
+    } else {
+      showRbFeedback('Format tidak dikenali. Gunakan URL Google Maps lengkap, encoded polyline, atau JSON [[lat,lon],...].', true);
+    }
+  });
+  document.getElementById('rb-saved-list')?.addEventListener('click', async (e) => {
+    const pv = e.target.closest('.rb-act-preview');
+    if (pv) {
+      const r = rbSavedRoutes[pv.dataset.rid];
+      if (!r || !Array.isArray(r.waypoints) || r.waypoints.length < 2) return;
+      rbPolyline = r.waypoints.map(p => [...p]);
+      rbAnchors = [rbPolyline[0], rbPolyline[rbPolyline.length - 1]];
+      const nameIn = document.getElementById('rb-name-input');
+      if (nameIn) nameIn.value = r.name || pv.dataset.rid;
+      drawRbOverlay();
+      if (rbMap) rbMap.fitBounds(L.latLngBounds(rbPolyline), { padding: [30, 30] });
+      return;
+    }
+    const rn = e.target.closest('.rb-act-run');
+    if (rn) { await runSavedRouteById(rn.dataset.rid); return; }
+    const dl = e.target.closest('.rb-act-del');
+    if (dl) {
+      const rid = dl.dataset.rid;
+      const res = await fetch(`/api/admin/routes/${encodeURIComponent(rid)}`, { method: 'DELETE' }).catch(() => null);
+      const d = res ? await res.json() : null;
+      if (res && res.ok && d?.routes) {
+        rbSavedRoutes = d.routes;
+        renderSavedRoutesList();
+        showRbFeedback('Rute dihapus.');
+      } else {
+        showRbFeedback(d?.error || 'Gagal menghapus rute.', true);
+      }
+    }
+  });
   document.querySelectorAll('#stats-range-pills .range-pill').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('#stats-range-pills .range-pill').forEach(x => x.classList.remove('active'));
     b.classList.add('active'); loadInfluxStats(b.dataset.range);
