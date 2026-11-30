@@ -76,7 +76,8 @@
   const adminHazardMarkers = new Map(), adminNodeMarkers = new Map(), adminRadiusCircles = new Map();
   let adminMap = null, adminBaseLayers = [], adminMarkersLayer = null, adminTrackLayer = null, adminRadiusLayer = null;
   let pieChartInst = null, barChartInst = null, lineChartInst = null;
-  let lastTelemetrySig = '', lastHazListSig = '', redrawBeamsStatic = null;
+  const recentlyResolvedIds = new Map();
+  let lastTelemetrySig = '', lastHazListSig = '', redrawBeamsStatic = null, lastDropHazardMs = 0;
   let isMapDragging = false, pendingRenderAfterDrag = false, vpStatsTimer = null;
 
   const SUN_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>';
@@ -979,13 +980,19 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ hid, lat, lon })
           }).catch(() => {});
+          const hasExact = hid && !hid.startsWith('haz_') && state.hazards.some(h => String(h.hid || h.id || '') === hid);
           for (const h of state.hazards) {
-            if (String(h.hid || '') === hid || (Math.abs(Number(h.lat) - lat) < 0.0008 && Math.abs(Number(h.lon) - lon) < 0.0008)) {
-              h.sources = 2; h.n = 2; h.state = 'CONFIRMED'; h.trust_pct = 100;
+            const match = hasExact
+              ? String(h.hid || h.id || '') === hid
+              : (Math.abs(Number(h.lat) - lat) < 0.00025 && Math.abs(Number(h.lon) - lon) < 0.00025);
+            if (match) {
+              h.sources = Math.max(2, Number(h.sources || h.n || 1)); h.n = h.sources; h.state = 'CONFIRMED'; h.trust_pct = 100;
+              if (hasExact) break;
             }
           }
+          lastTelemetrySig = '';
           renderAll();
-          setTimeout(() => fetchTelemetry(true), 400);
+          setTimeout(() => fetchTelemetry(true), 350);
           return;
         }
         const resolveBtn = e.target.closest('.btn-resolve-row');
@@ -995,6 +1002,7 @@
           const hid = resolveBtn.dataset.hid || 'unknown';
           const lat = Number(resolveBtn.dataset.lat);
           const lon = Number(resolveBtn.dataset.lon);
+          if (hid && !hid.startsWith('haz_')) recentlyResolvedIds.set(hid, Date.now() + 2500);
           const res = await fetch(`/api/hazards/${encodeURIComponent(hid)}/resolve`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1007,10 +1015,15 @@
               body: JSON.stringify({ hid, lat, lon })
             }).catch(() => {});
           }
-          state.hazards = state.hazards.filter(h => !(String(h.hid || '') === hid || (Math.abs(Number(h.lat) - lat) < 0.0008 && Math.abs(Number(h.lon) - lon) < 0.0008)));
+          const hasExact = hid && !hid.startsWith('haz_') && state.hazards.some(h => String(h.hid || h.id || '') === hid);
+          state.hazards = state.hazards.filter(h => {
+            if (hasExact) return String(h.hid || h.id || '') !== hid;
+            return !(Math.abs(Number(h.lat) - lat) < 0.00025 && Math.abs(Number(h.lon) - lon) < 0.00025);
+          });
           state.clearedCount++;
+          lastTelemetrySig = '';
           renderAll();
-          setTimeout(() => fetchTelemetry(true), 400);
+          setTimeout(() => fetchTelemetry(true), 350);
         }
       });
     }
@@ -1199,7 +1212,11 @@
     try {
       const [hR, dR] = await Promise.all([fetch('/api/hazards'), fetch('/api/devices')]);
       const hJ = await hR.json(), dJ = await dR.json();
-      const nextHaz = (hJ && Array.isArray(hJ.hazards)) ? hJ.hazards.filter(h => String(h.state || '').toUpperCase() !== 'CLEAR') : state.hazards;
+      const nowMs = Date.now();
+      for (const [k, exp] of recentlyResolvedIds.entries()) if (exp <= nowMs) recentlyResolvedIds.delete(k);
+      const nextHaz = (hJ && Array.isArray(hJ.hazards))
+        ? hJ.hazards.filter(h => String(h.state || '').toUpperCase() !== 'CLEAR' && !recentlyResolvedIds.has(String(h.hid || h.id || '')))
+        : state.hazards;
       const nextDev = (dJ && Array.isArray(dJ.devices)) ? dJ.devices : state.devices;
       const nextPreview = (hJ && 'route_preview' in hJ) ? hJ.route_preview : state.routePreview;
       const sig = JSON.stringify([state.simRunning, nextHaz, nextDev, nextPreview]);
@@ -1263,6 +1280,9 @@
         });
         adminMap.on('click', async (e) => {
           if (!state.dropHazardMode) return;
+          const nowClick = Date.now();
+          if (nowClick - lastDropHazardMs < 500) return;
+          lastDropHazardMs = nowClick;
           const cat = document.getElementById('admin-drop-type')?.value || 'MACET';
           const res = await fetch('/api/admin/hazards/inject', {
             method: 'POST',
