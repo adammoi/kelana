@@ -38,6 +38,8 @@ const FILTER_ROUTES_RAW = getArg('--routes', '');
 const FILTER_ROUTES = FILTER_ROUTES_RAW ? FILTER_ROUTES_RAW.split(',').map((s) => s.trim()).filter(Boolean) : [];
 const NO_RANDOM_REPORTS = args.includes('--no-random');
 const DIR_MODE = getArg('--dir-mode', 'mixed'); // mixed | same | opposite
+const START_M_RAW = getArg('--start-m', '');
+const START_M_LIST = START_M_RAW ? START_M_RAW.split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n >= 0) : [];
 
 function buildPolylineMetrics(waypoints) {
   const cumDist = [0];
@@ -108,9 +110,14 @@ async function runCrowdMode(client) {
     const waypoints = ROUTES[routeKey].waypoints;
     const metrics = routeMetrics[routeKey];
     const dir = DIR_MODE === 'same' ? 1 : (DIR_MODE === 'opposite' ? (i === 0 ? 1 : -1) : (i % 2 === 0 ? 1 : -1));
-    const distM = NO_RANDOM_REPORTS
-      ? (dir === 1 ? Math.min(metrics.totalM * 0.25, 120 + i * 110) : Math.max(metrics.totalM * 0.5, 620 + i * 90))
-      : ((i * 0.23) % 0.85 + 0.08) * metrics.totalM;
+    let distM;
+    if (START_M_LIST.length > 0 && Number.isFinite(START_M_LIST[i])) {
+      distM = Math.max(0, Math.min(metrics.totalM, START_M_LIST[i]));
+    } else if (NO_RANDOM_REPORTS) {
+      distM = dir === 1 ? Math.min(metrics.totalM * 0.25, 120 + i * 110) : Math.max(metrics.totalM * 0.5, 620 + i * 90);
+    } else {
+      distM = ((i * 0.23) % 0.85 + 0.08) * metrics.totalM;
+    }
     const pos = samplePolylineAtMeters(waypoints, metrics, distM, dir);
     return {
       id,

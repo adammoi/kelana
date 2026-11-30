@@ -35,7 +35,7 @@
   ];
 
   const addressCache = new Map();
-  let state = { activeView: 'landing', activeHomeTab: 'hero', theme: localStorage.getItem('kelana_theme') || 'light', isAdmin: sessionStorage.getItem('kelana_admin') === '1', hazards: [], devices: [], clearedCount: 0, statsRange: '24h', historyItems: [], portalHistory: [], routeAdvisories: [], simRunning: true, activeTracks: [], portalCatFilter: 'ALL', adminCatFilter: 'ALL', nearRadiusM: 400, showAdminUnits: true };
+  let state = { activeView: 'landing', activeHomeTab: 'hero', theme: localStorage.getItem('kelana_theme') || 'light', isAdmin: sessionStorage.getItem('kelana_admin') === '1', hazards: [], devices: [], clearedCount: 0, statsRange: '24h', historyItems: [], portalHistory: [], routeAdvisories: [], simRunning: true, activeTracks: [], portalCatFilter: 'ALL', adminCatFilter: 'ALL', nearRadiusM: 400, nearConeDeg: 35, maxCrossTrackM: 75, showAdminUnits: true };
   let publicMap = null, publicBaseLayers = [], publicMarkersLayer = null;
   const publicHazardMarkers = new Map();
   const adminHazardMarkers = new Map(), adminNodeMarkers = new Map(), adminRadiusCircles = new Map();
@@ -277,6 +277,35 @@
     return L.divIcon({ className: 'kelana-geo-pin', html: `<div style="width:32px;height:32px;border-radius:50%;background:${meta.color};color:${meta.fg};border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;${ring}">${meta.svg}</div>`, iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -14] });
   }
 
+  function offsetLatLon(lat, lon, brgDeg, distM) {
+    const r = Math.PI / 180;
+    const b = brgDeg * r;
+    const dLat = (distM * Math.cos(b)) / 111320;
+    const dLon = (distM * Math.sin(b)) / (111320 * Math.max(0.1, Math.cos(lat * r)));
+    return [lat + dLat, lon + dLon];
+  }
+
+  function buildAlertCorridorPolygon(lat, lon, hdgDeg, radiusM, coneDeg, maxCrossM) {
+    const backBrg = (Number(hdgDeg) + 180) % 360;
+    const leftPts = [[lat, lon]];
+    const rightPts = [];
+    const steps = 6;
+    for (let i = 1; i <= steps; i++) {
+      const d = (radiusM * i) / steps;
+      const crossAng = (Math.asin(Math.min(1, maxCrossM / Math.max(d, 1))) * 180) / Math.PI;
+      const halfA = Math.min(coneDeg, crossAng);
+      leftPts.push(offsetLatLon(lat, lon, backBrg - halfA, d));
+      rightPts.push(offsetLatLon(lat, lon, backBrg + halfA, d));
+    }
+    const endCross = (Math.asin(Math.min(1, maxCrossM / Math.max(radiusM, 1))) * 180) / Math.PI;
+    const endA = Math.min(coneDeg, endCross);
+    const arcPts = [];
+    for (let k = -2; k <= 2; k++) {
+      arcPts.push(offsetLatLon(lat, lon, backBrg + (endA * k) / 2, radiusM));
+    }
+    return [...leftPts, ...arcPts, ...rightPts.reverse()];
+  }
+
   function renderMarkersOnLayer(layer, isPublic) {
     if (!layer) return;
     const hazMap = isPublic ? publicHazardMarkers : adminHazardMarkers;
@@ -347,17 +376,25 @@
       }
 
       if (!isPublic && adminRadiusLayer) {
+        const hasHdg = h.hdg !== null && h.hdg !== undefined && Number.isFinite(Number(h.hdg));
+        const coneD = state.nearConeDeg || 35;
+        const crossM = state.maxCrossTrackM || 75;
+        const zoneSig = `${h.lat.toFixed(5)}|${h.lon.toFixed(5)}|${hasHdg ? Math.round(Number(h.hdg)) : 'N'}|${radM}|${coneD}|${crossM}|${meta.color}`;
         const rc = adminRadiusCircles.get(hKey);
-        if (rc) {
-          rc.setLatLng([h.lat, h.lon]);
-          if (rc._radM !== radM) { rc.setRadius(radM); rc._radM = radM; }
-        } else {
-          const c = L.circle([h.lat, h.lon], {
-            radius: radM, color: meta.color, weight: 1.4, dashArray: '5, 5',
-            fillColor: meta.color, fillOpacity: 0.08, interactive: false
-          }).addTo(adminRadiusLayer);
-          c._radM = radM;
-          adminRadiusCircles.set(hKey, c);
+        if (!rc || rc._zoneSig !== zoneSig) {
+          if (rc) adminRadiusLayer.removeLayer(rc);
+          const shape = hasHdg
+            ? L.polygon(buildAlertCorridorPolygon(h.lat, h.lon, Number(h.hdg), radM, coneD, crossM), {
+                color: meta.color, weight: 1.6, dashArray: '5, 5',
+                fillColor: meta.color, fillOpacity: 0.14, interactive: false
+              })
+            : L.circle([h.lat, h.lon], {
+                radius: radM, color: meta.color, weight: 1.4, dashArray: '5, 5',
+                fillColor: meta.color, fillOpacity: 0.08, interactive: false
+              });
+          shape._zoneSig = zoneSig;
+          shape.addTo(adminRadiusLayer);
+          adminRadiusCircles.set(hKey, shape);
         }
       }
     });
@@ -527,12 +564,16 @@
       if (!c) return;
       if (c.alert) {
         const nearR = Number(c.alert.nearRadiusM) || 400;
+        const coneD = Number(c.alert.nearConeDeg) || 35;
+        const crossM = Number(c.alert.maxCrossTrackM) || 75;
         state.nearRadiusM = nearR;
+        state.nearConeDeg = coneD;
+        state.maxCrossTrackM = crossM;
         document.getElementById('rt-near-radius').value = nearR;
         document.getElementById('rt-early-radius').value = c.alert.earlyRadiusM || 400;
-        document.getElementById('rt-cone-deg').value = c.alert.nearConeDeg || 45;
+        document.getElementById('rt-cone-deg').value = coneD;
         const leg = document.getElementById('admin-map-legend');
-        if (leg) leg.textContent = `Garis hijau = rute \u2022 Lingkaran = alert ${nearR} m \u2022 Cincin merah = unit dapat alert`;
+        if (leg) leg.textContent = `Garis hijau = rute \u2022 Koridor warna = zona alert searah ${nearR} m (\u00b1${crossM} m) \u2022 Cincin merah = unit dapat alert`;
       }
       if (c.ttl) document.getElementById('rt-ttl-scale').value = c.ttl.scale || 0.05;
       const modeTxt = (c.alert && c.alert.earlyRadiusM > c.alert.nearRadiusM) ? `2-Zona (${c.alert.nearRadiusM}m / ${c.alert.earlyRadiusM}m)` : `1-Zona (${(c.alert && c.alert.nearRadiusM) || 400}m)`;
@@ -569,6 +610,12 @@
       const devNote = data?.physicalDevices?.length ? ` \u2022 cmd dikirim ke ${data.physicalDevices.join(', ')}` : '';
       showScenarioFeedback(`Aktif: ${data?.label || scenId}${devNote}`);
       syncRuntimeConfigUI();
+      setTimeout(() => {
+        if (adminMap && scenId !== 's7_kota_surabaya' && state.hazards.length) {
+          const h0 = state.hazards[0];
+          if (typeof h0.lat === 'number') adminMap.flyTo([h0.lat, h0.lon], 15, { duration: 0.5 });
+        }
+      }, 450);
     } catch {
       clearTimeout(timer);
       showScenarioFeedback('Perintah skenario dikirim ke broker.', false);
