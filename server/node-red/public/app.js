@@ -39,7 +39,8 @@
   const adminHazardMarkers = new Map(), adminNodeMarkers = new Map();
   let adminMap = null, adminBaseLayers = [], adminMarkersLayer = null, adminTrackLayer = null;
   let pieChartInst = null, barChartInst = null, lineChartInst = null;
-  let lastTelemetrySig = '', lastHeatSig = '', redrawBeamsStatic = null;
+  let lastTelemetrySig = '', lastHeatSig = '', lastHazListSig = '', lastNodeListSig = '', redrawBeamsStatic = null;
+  let isMapDragging = false, pendingRenderAfterDrag = false, vpStatsTimer = null;
 
   const SUN_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>';
   const MOON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
@@ -112,11 +113,12 @@
     const baseUrl = isDark ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}' : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
     const refUrl = isDark ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}' : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
     let fellBack = false;
-    const baseLayer = L.tileLayer(baseUrl, { maxZoom: 16 }), refLayer = L.tileLayer(refUrl, { maxZoom: 16 });
+    const tileOpts = { maxZoom: 16, updateWhenIdle: true, keepBuffer: 1 };
+    const baseLayer = L.tileLayer(baseUrl, tileOpts), refLayer = L.tileLayer(refUrl, tileOpts);
     baseLayer.on('tileerror', () => {
       if (fellBack) return; fellBack = true;
       mapInstance.removeLayer(baseLayer); mapInstance.removeLayer(refLayer);
-      existingLayers.push(L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'osm-fallback-tiles' }).addTo(mapInstance));
+      existingLayers.push(L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, updateWhenIdle: true, keepBuffer: 1, className: 'osm-fallback-tiles' }).addTo(mapInstance));
     });
     baseLayer.addTo(mapInstance); refLayer.addTo(mapInstance);
     existingLayers.push(baseLayer, refLayer);
@@ -202,12 +204,12 @@
 
   function createNodeMarkerIcon(d) {
     const isPhys = !d.sim, bg = isPhys ? '#10b981' : '#0ea5e9', stationary = isNodeStationary(d), hdg = Number(d.last_hdg ?? d.hdg ?? 0);
-    const inner = stationary ? '<span style="width:9px;height:9px;border-radius:50%;background:#fff;display:block;"></span>' : `<svg width="13" height="13" viewBox="0 0 24 24" fill="#fff" style="transform:rotate(${hdg}deg);"><polygon points="12 3 19 20 12 16 5 20 12 3"/></svg>`;
-    return L.divIcon({ className: 'kelana-node-puck', html: `<div style="width:24px;height:24px;border-radius:50%;background:${bg};border:2px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(15,23,42,0.3);">${inner}</div>`, iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12] });
+    const inner = stationary ? '<span style="width:8px;height:8px;border-radius:50%;background:#fff;display:block;"></span>' : `<svg width="13" height="13" viewBox="0 0 24 24" fill="#fff" style="transform:rotate(${hdg}deg);"><polygon points="12 3 19 20 12 16 5 20 12 3"/></svg>`;
+    return L.divIcon({ className: 'kelana-node-puck', html: `<div style="width:24px;height:24px;border-radius:50%;background:${bg};border:2px solid #fff;display:flex;align-items:center;justify-content:center;">${inner}</div>`, iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12] });
   }
 
   function createHazardMarkerIcon(meta, trustPct) {
-    const ring = trustPct === 100 ? 'box-shadow:0 0 0 5px rgba(34,197,94,0.3),0 4px 12px rgba(15,23,42,0.28);' : 'box-shadow:0 4px 12px rgba(15,23,42,0.28);';
+    const ring = trustPct === 100 ? 'outline:4px solid rgba(34,197,94,0.35);' : '';
     return L.divIcon({ className: 'kelana-geo-pin', html: `<div style="width:32px;height:32px;border-radius:50%;background:${meta.color};color:${meta.fg};border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;${ring}">${meta.svg}</div>`, iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -14] });
   }
 
@@ -499,7 +501,8 @@
     document.getElementById('sb-count-nodes').textContent = online.length;
     updateViewportStats();
     renderMarkersOnLayer(publicMarkersLayer, true);
-    renderPortalHistoryList();
+    const histPanel = document.getElementById('sb-panel-history');
+    if (histPanel && !histPanel.classList.contains('hidden')) renderPortalHistoryList();
 
     const leg = document.getElementById('portal-legend-list');
     if (leg && !leg.dataset.ready) {
@@ -507,23 +510,44 @@
       leg.innerHTML = Object.values(CATEGORY_META).map(m => `<div class="legend-item"><span class="cat-icon-chip" style="background:${m.color};color:${m.fg};${m.border ? `border:1.5px solid ${m.border};` : ''}">${m.svg}</span><div class="legend-item-info"><strong>${m.label} (${m.btnName})</strong><span>${m.desc}</span></div></div>`).join('');
     }
 
-    incEl.innerHTML = state.hazards.length === 0 ? '<div class="incident-card"><p class="inc-address">Tidak ada laporan gangguan aktif saat ini.</p></div>' : state.hazards.map((h, idx) => {
-      const m = CATEGORY_META[normalizeCategory(h.type)], t = computeTrustLevel(h), addr = resolveDetailedAddress(h.lat, h.lon), rep = h.reporter_id || h.last_reporter || 'Node ESP32', hKey = h.hid || `${idx}_${h.lat}_${h.lon}`;
-      return `<article class="incident-card" data-hkey="${hKey}" data-lat="${h.lat}" data-lon="${h.lon}"><div class="inc-top"><span class="inc-badge"><span class="cat-icon-chip" style="background:${m.color};color:${m.fg};">${m.svg}</span><span>${m.label.toUpperCase()}</span></span><span class="inc-time">${formatRelativeTime(h.updated_at || h.created_at)}</span></div><div class="inc-address">${addr}</div><div class="inc-coords">Pelapor: ${rep}</div><div class="trust-box"><div class="trust-row"><span>Trust Level (${t.reporters} Pelapor)</span><span class="${t.pct === 100 ? 'trust-pct-100' : 'trust-pct-50'}">${t.pct}%</span></div><div class="trust-bar-bg"><div class="trust-bar-fill ${t.pct === 100 ? 'trust-fill-100' : 'trust-fill-50'}"></div></div></div></article>`;
-    }).join('');
-    incEl.querySelectorAll('.incident-card[data-hkey]').forEach(c => c.addEventListener('click', () => {
-      if (publicMap) publicMap.flyTo([Number(c.dataset.lat), Number(c.dataset.lon)], 16, { duration: 0.65 });
-      const mk = publicHazardMarkers.get(c.dataset.hkey); if (mk) setTimeout(() => mk.openPopup(), 350);
-    }));
+    const hazSig = JSON.stringify(state.hazards.map(h => [h.hid, h.type, h.lat, h.lon, h.sources || h.n, h.state, h.updated_at]));
+    if (hazSig !== lastHazListSig) {
+      lastHazListSig = hazSig;
+      incEl.innerHTML = state.hazards.length === 0 ? '<div class="incident-card"><p class="inc-address">Tidak ada laporan gangguan aktif saat ini.</p></div>' : state.hazards.map((h, idx) => {
+        const m = CATEGORY_META[normalizeCategory(h.type)], t = computeTrustLevel(h), addr = resolveDetailedAddress(h.lat, h.lon), rep = h.reporter_id || h.last_reporter || 'Node ESP32', hKey = h.hid || `${idx}_${h.lat}_${h.lon}`;
+        return `<article class="incident-card" data-hkey="${hKey}" data-lat="${h.lat}" data-lon="${h.lon}"><div class="inc-top"><span class="inc-badge"><span class="cat-icon-chip" style="background:${m.color};color:${m.fg};">${m.svg}</span><span>${m.label.toUpperCase()}</span></span><span class="inc-time">${formatRelativeTime(h.updated_at || h.created_at)}</span></div><div class="inc-address">${addr}</div><div class="inc-coords">Pelapor: ${rep}</div><div class="trust-box"><div class="trust-row"><span>Trust Level (${t.reporters} Pelapor)</span><span class="${t.pct === 100 ? 'trust-pct-100' : 'trust-pct-50'}">${t.pct}%</span></div><div class="trust-bar-bg"><div class="trust-bar-fill ${t.pct === 100 ? 'trust-fill-100' : 'trust-fill-50'}"></div></div></div></article>`;
+      }).join('');
+    }
+    if (!incEl.dataset.delegated) {
+      incEl.dataset.delegated = '1';
+      incEl.addEventListener('click', (e) => {
+        const c = e.target.closest('.incident-card[data-hkey]');
+        if (!c) return;
+        if (publicMap) publicMap.flyTo([Number(c.dataset.lat), Number(c.dataset.lon)], 16, { duration: 0.5 });
+        const mk = publicHazardMarkers.get(c.dataset.hkey); if (mk) setTimeout(() => mk.openPopup(), 300);
+      });
+    }
 
-    nodeEl.innerHTML = online.length === 0 ? '<div class="incident-card"><p class="inc-address">Belum ada node aktif.</p></div>' : online.map(d => {
-      const addr = resolveDetailedAddress(d.last_lat || SURABAYA_CENTER[0], d.last_lon || SURABAYA_CENTER[1]);
-      return `<article class="node-card" data-devid="${d.id}" data-lat="${d.last_lat}" data-lon="${d.last_lon}"><div class="node-card-left"><span class="node-nav-badge ${d.sim ? '' : 'is-phys'}">${isNodeStationary(d) ? NODE_STOP_SVG : NODE_NAV_SVG}</span><div><div class="node-id-row"><span>${d.id}</span><span class="node-tag ${d.sim ? '' : 'tag-phys'}">${d.sim ? 'SIM' : 'FISIK'}</span></div><div class="node-loc-sub">${addr.split(',')[0]} \u2022 ${Number(d.last_spd ?? d.spd ?? 0).toFixed(1)} km/jam</div></div></div><span>\u203a</span></article>`;
-    }).join('');
-    nodeEl.querySelectorAll('.node-card[data-devid]').forEach(c => c.addEventListener('click', () => {
-      if (publicMap) publicMap.flyTo([Number(c.dataset.lat), Number(c.dataset.lon)], 16, { duration: 0.65 });
-      const mk = publicNodeMarkers.get(c.dataset.devid); if (mk) setTimeout(() => mk.openPopup(), 350);
-    }));
+    const nodePanel = document.getElementById('sb-panel-nodes');
+    if (nodePanel && !nodePanel.classList.contains('hidden')) {
+      const nodeSig = JSON.stringify(online.map(d => [d.id, d.last_lat, d.last_lon, d.last_spd, d.last_hdg]));
+      if (nodeSig !== lastNodeListSig) {
+        lastNodeListSig = nodeSig;
+        nodeEl.innerHTML = online.length === 0 ? '<div class="incident-card"><p class="inc-address">Belum ada node aktif.</p></div>' : online.map(d => {
+          const addr = resolveDetailedAddress(d.last_lat || SURABAYA_CENTER[0], d.last_lon || SURABAYA_CENTER[1]);
+          return `<article class="node-card" data-devid="${d.id}" data-lat="${d.last_lat}" data-lon="${d.last_lon}"><div class="node-card-left"><span class="node-nav-badge ${d.sim ? '' : 'is-phys'}">${isNodeStationary(d) ? NODE_STOP_SVG : NODE_NAV_SVG}</span><div><div class="node-id-row"><span>${d.id}</span><span class="node-tag ${d.sim ? '' : 'tag-phys'}">${d.sim ? 'SIM' : 'FISIK'}</span></div><div class="node-loc-sub">${addr.split(',')[0]} \u2022 ${Number(d.last_spd ?? d.spd ?? 0).toFixed(1)} km/jam</div></div></div><span>\u203a</span></article>`;
+        }).join('');
+      }
+    }
+    if (!nodeEl.dataset.delegated) {
+      nodeEl.dataset.delegated = '1';
+      nodeEl.addEventListener('click', (e) => {
+        const c = e.target.closest('.node-card[data-devid]');
+        if (!c) return;
+        if (publicMap) publicMap.flyTo([Number(c.dataset.lat), Number(c.dataset.lon)], 16, { duration: 0.5 });
+        const mk = publicNodeMarkers.get(c.dataset.devid); if (mk) setTimeout(() => mk.openPopup(), 300);
+      });
+    }
   }
 
   function renderAdminDashboard() {
@@ -743,6 +767,7 @@
   }
 
   function renderAll() {
+    if (isMapDragging) { pendingRenderAfterDrag = true; return; }
     if (state.activeView === 'portal') renderPublicPortal();
     else if (state.activeView === 'admin') renderAdminDashboard();
   }
@@ -764,6 +789,7 @@
   }
 
   function showView(v) {
+    isMapDragging = false; pendingRenderAfterDrag = false;
     ['landing-view','portal-view','admin-view'].forEach(id => document.getElementById(id).classList.add('hidden'));
     if (v === 'portal') {
       state.activeView = 'portal';
@@ -772,11 +798,22 @@
       syncHeroVideoPlayback();
       fetchPortalHistory();
       if (!publicMap) {
-        publicMap = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true }).setView(SURABAYA_CENTER, CITY_ZOOM);
+        publicMap = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true, fadeAnimation: false }).setView(SURABAYA_CENTER, CITY_ZOOM);
         L.control.zoom({ position: 'bottomright' }).addTo(publicMap);
         applyMinimalistBaseTiles(publicMap, publicBaseLayers);
         publicMarkersLayer = L.layerGroup().addTo(publicMap);
-        publicMap.on('moveend zoomend', () => { updateViewportStats(); if (state.showHeatmap) syncHeatmapLayer(); });
+        publicMap.on('dragstart movestart zoomstart', () => { isMapDragging = true; });
+        publicMap.on('dragend moveend', () => {
+          isMapDragging = false;
+          clearTimeout(vpStatsTimer);
+          vpStatsTimer = setTimeout(updateViewportStats, 120);
+          if (pendingRenderAfterDrag) { pendingRenderAfterDrag = false; renderAll(); }
+        });
+        publicMap.on('zoomend', () => {
+          isMapDragging = false;
+          if (state.showHeatmap) syncHeatmapLayer();
+          if (pendingRenderAfterDrag) { pendingRenderAfterDrag = false; renderAll(); }
+        });
       }
       setTimeout(() => { publicMap.invalidateSize(); updateViewportStats(); }, 80);
       fetchTelemetry(true);
@@ -790,10 +827,15 @@
       syncRuntimeConfigUI();
       fetchRouteIntelligence();
       if (!adminMap) {
-        adminMap = L.map('admin-map', { zoomControl: true, attributionControl: false, preferCanvas: true }).setView(SURABAYA_CENTER, CITY_ZOOM);
+        adminMap = L.map('admin-map', { zoomControl: true, attributionControl: false, preferCanvas: true, fadeAnimation: false }).setView(SURABAYA_CENTER, CITY_ZOOM);
         applyMinimalistBaseTiles(adminMap, adminBaseLayers);
         adminTrackLayer = L.layerGroup().addTo(adminMap);
         adminMarkersLayer = L.layerGroup().addTo(adminMap);
+        adminMap.on('dragstart movestart zoomstart', () => { isMapDragging = true; });
+        adminMap.on('dragend moveend zoomend', () => {
+          isMapDragging = false;
+          if (pendingRenderAfterDrag) { pendingRenderAfterDrag = false; renderAll(); }
+        });
       }
       setTimeout(() => { adminMap.invalidateSize(); renderAdminTracks(); }, 80);
       fetchTelemetry(true);
@@ -831,7 +873,8 @@
     const t = b.dataset.sbTab;
     ['reports','nodes','history'].forEach(k => document.getElementById(`sb-panel-${k}`).classList.toggle('hidden', k !== t));
     document.querySelectorAll('.sb-tab-btn').forEach(x => x.classList.toggle('active', x.dataset.sbTab === t));
-    if (t === 'history') fetchPortalHistory();
+    if (t === 'nodes') { lastNodeListSig = ''; renderPublicPortal(); }
+    if (t === 'history') { fetchPortalHistory(); renderPortalHistoryList(); }
     document.getElementById('portal-sidebar').classList.remove('collapsed');
   }));
   document.querySelectorAll('.admin-tab-btn').forEach(b => b.addEventListener('click', () => {
