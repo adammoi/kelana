@@ -15,26 +15,61 @@
   const KECAMATAN_SBY = [
     { name: 'Sukolilo', lat: -7.2892, lon: 112.7836 }, { name: 'Mulyorejo', lat: -7.2695, lon: 112.7885 },
     { name: 'Gubeng', lat: -7.2736, lon: 112.7556 }, { name: 'Rungkut', lat: -7.3194, lon: 112.7831 },
-    { name: 'Wonokromo', lat: -7.2995, lon: 112.7388 }, { name: 'Tegalsari', lat: -7.2775, lon: 112.7372 },
-    { name: 'Genteng', lat: -7.2608, lon: 112.7469 }, { name: 'Gayungan', lat: -7.3328, lon: 112.7289 },
-    { name: 'Jambangan', lat: -7.3262, lon: 112.7145 }, { name: 'Sawahan', lat: -7.2692, lon: 112.7186 },
-    { name: 'Tandes', lat: -7.2584, lon: 112.6815 }, { name: 'Kenjeran', lat: -7.2285, lon: 112.7731 }
+    { name: 'Gunung Anyar', lat: -7.3355, lon: 112.7890 }, { name: 'Tenggilis Mejoyo', lat: -7.3210, lon: 112.7580 },
+    { name: 'Tambaksari', lat: -7.2535, lon: 112.7640 }, { name: 'Wonokromo', lat: -7.2995, lon: 112.7388 },
+    { name: 'Wonocolo', lat: -7.3215, lon: 112.7425 }, { name: 'Tegalsari', lat: -7.2775, lon: 112.7372 },
+    { name: 'Genteng', lat: -7.2608, lon: 112.7469 }, { name: 'Bubutan', lat: -7.2465, lon: 112.7320 },
+    { name: 'Simokerto', lat: -7.2425, lon: 112.7545 }, { name: 'Gayungan', lat: -7.3328, lon: 112.7289 },
+    { name: 'Jambangan', lat: -7.3262, lon: 112.7145 }, { name: 'Karang Pilang', lat: -7.3355, lon: 112.6920 },
+    { name: 'Wiyung', lat: -7.3105, lon: 112.6935 }, { name: 'Dukuh Pakis', lat: -7.2895, lon: 112.7070 },
+    { name: 'Sawahan', lat: -7.2692, lon: 112.7186 }, { name: 'Sukomanunggal', lat: -7.2685, lon: 112.6975 },
+    { name: 'Tandes', lat: -7.2584, lon: 112.6815 }, { name: 'Sambikerep', lat: -7.2745, lon: 112.6605 },
+    { name: 'Lakarsantri', lat: -7.3025, lon: 112.6525 }, { name: 'Benowo', lat: -7.2325, lon: 112.6480 },
+    { name: 'Pakal', lat: -7.2425, lon: 112.6165 }, { name: 'Asemrowo', lat: -7.2375, lon: 112.6875 },
+    { name: 'Krembangan', lat: -7.2290, lon: 112.7250 }, { name: 'Pabean Cantian', lat: -7.2220, lon: 112.7365 },
+    { name: 'Semampir', lat: -7.2235, lon: 112.7485 }, { name: 'Kenjeran', lat: -7.2285, lon: 112.7731 },
+    { name: 'Bulak', lat: -7.2410, lon: 112.7895 }
   ];
 
   const CITY_STREETS = [
     { lat: -7.2758, lon: 112.7937, addr: 'Jl. Raya ITS - Gerbang PENS, Surabaya Timur' },
     { lat: -7.2835, lon: 112.7842, addr: 'Jl. Dr. Ir. H. Soekarno (MERR) - Semolowaru, Surabaya Timur' },
     { lat: -7.3055, lon: 112.7808, addr: 'Jl. Dr. Ir. H. Soekarno (MERR) - Kedung Baruk, Surabaya Timur' },
+    { lat: -7.3260, lon: 112.7812, addr: 'Jl. Dr. Ir. H. Soekarno (MERR) - Gunung Anyar, Surabaya Timur' },
     { lat: -7.2575, lon: 112.7385, addr: 'Jl. Tunjungan, Surabaya Pusat' },
+    { lat: -7.2672, lon: 112.7412, addr: 'Jl. Basuki Rahmat, Surabaya Pusat' },
+    { lat: -7.2655, lon: 112.7485, addr: 'Jl. Pemuda, Surabaya Pusat' },
     { lat: -7.2845, lon: 112.7395, addr: 'Jl. Raya Darmo - Taman Bungkul, Surabaya Selatan' },
+    { lat: -7.2890, lon: 112.7340, addr: 'Jl. Diponegoro, Surabaya Selatan' },
+    { lat: -7.3015, lon: 112.7372, addr: 'Jl. Wonokromo, Surabaya Selatan' },
+    { lat: -7.3240, lon: 112.7325, addr: 'Jl. Ahmad Yani - Margorejo, Surabaya Selatan' },
     { lat: -7.3390, lon: 112.7298, addr: 'Jl. Ahmad Yani - Gayungan, Surabaya Selatan' },
+    { lat: -7.3205, lon: 112.7480, addr: 'Jl. Raya Jemursari, Surabaya Selatan' },
     { lat: -7.2775, lon: 112.7688, addr: 'Jl. Raya Kertajaya - Simpang Menur, Surabaya Timur' },
     { lat: -7.2802, lon: 112.7798, addr: 'Jl. Raya Manyar - Manyar Kertoarjo, Surabaya Timur' },
-    { lat: -7.2285, lon: 112.7731, addr: 'Jl. Raya Kenjeran, Surabaya Utara' },
-    { lat: -7.2584, lon: 112.6815, addr: 'Jl. Raya Tandes - Margomulyo, Surabaya Barat' }
+    { lat: -7.2652, lon: 112.7515, addr: 'Jl. Raya Gubeng, Surabaya Timur' },
+    { lat: -7.2685, lon: 112.7605, addr: 'Jl. Prof. Dr. Moestopo, Surabaya Timur' },
+    { lat: -7.2895, lon: 112.7205, addr: 'Jl. Mayjen Sungkono, Surabaya Barat' },
+    { lat: -7.2838, lon: 112.7035, addr: 'Jl. HR Muhammad, Surabaya Barat' },
+    { lat: -7.2875, lon: 112.6775, addr: 'Jl. Raya Lontar - Bukit Darmo, Surabaya Barat' },
+    { lat: -7.2740, lon: 112.6605, addr: 'Jl. Raya Sambikerep, Surabaya Barat' },
+    { lat: -7.2580, lon: 112.6650, addr: 'Jl. Raya Manukan Kulon, Surabaya Barat' },
+    { lat: -7.2565, lon: 112.6755, addr: 'Jl. Manukan Tama, Surabaya Barat' },
+    { lat: -7.2584, lon: 112.6815, addr: 'Jl. Raya Tandes, Surabaya Barat' },
+    { lat: -7.2485, lon: 112.6840, addr: 'Jl. Raya Margomulyo, Surabaya Barat' },
+    { lat: -7.2460, lon: 112.7145, addr: 'Jl. Dupak Raya, Surabaya Utara' },
+    { lat: -7.2410, lon: 112.7245, addr: 'Jl. Demak, Surabaya Utara' },
+    { lat: -7.2215, lon: 112.7335, addr: 'Jl. Perak Barat, Surabaya Utara' },
+    { lat: -7.2375, lon: 112.7395, addr: 'Jl. Kembang Jepun, Surabaya Utara' },
+    { lat: -7.2285, lon: 112.7731, addr: 'Jl. Raya Kenjeran, Surabaya Utara' }
   ];
 
   const addressCache = new Map();
+  const pendingGeocode = new Set();
+  try {
+    const savedGeo = JSON.parse(localStorage.getItem('kelana_geo_cache_v1') || '{}');
+    for (const [k, v] of Object.entries(savedGeo)) addressCache.set(k, v);
+  } catch {}
   let state = { activeView: 'landing', activeHomeTab: 'hero', theme: localStorage.getItem('kelana_theme') || 'light', isAdmin: sessionStorage.getItem('kelana_admin') === '1', hazards: [], devices: [], clearedCount: 0, statsRange: '24h', historyItems: [], portalHistory: [], routeAdvisories: [], simRunning: true, activeTracks: [], routePreview: null, portalCatFilter: 'ALL', adminCatFilter: 'ALL', nearRadiusM: 400, nearConeDeg: 35, maxCrossTrackM: 75, routeAware: true, showAdminUnits: true, dropHazardMode: false };
   let publicMap = null, publicBaseLayers = [], publicMarkersLayer = null;
   const publicHazardMarkers = new Map();
@@ -175,17 +210,62 @@
     return 'Menunggu';
   }
 
-  function resolveDetailedAddress(lat, lon) {
-    const key = `${Number(lat).toFixed(4)},${Number(lon).toFixed(4)}`;
-    if (addressCache.has(key)) return addressCache.get(key);
-    let best = null, bestDist = Infinity;
-    for (const s of CITY_STREETS) { const d = haversineMeters(lat, lon, s.lat, s.lon); if (d < bestDist) { bestDist = d; best = s; } }
-    if (best && bestDist <= 1200) {
-      const full = `${best.addr}${bestDist > 150 ? ` (\u00b1${Math.round(bestDist)} m)` : ''}`;
-      addressCache.set(key, full); return full;
+  let geoRenderTimer = null;
+  function requestRealGeocode(key, lat, lon) {
+    if (pendingGeocode.has(key) || addressCache.has(key)) return;
+    pendingGeocode.add(key);
+    fetch(`/api/geocode?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (d && d.ok && d.address) return d.address;
+        // Fallback direct Nominatim if backend has no /api/geocode
+        return fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=17&accept-language=id`)
+          .then(r2 => (r2.ok ? r2.json() : null))
+          .then(j => {
+            const a = j?.address || {};
+            const road = a.road || a.pedestrian || a.residential || a.neighbourhood || '';
+            const area = a.suburb || a.village || a.city_district || '';
+            const parts = [road, area && area !== road ? area : '', wilayahSurabaya(lat, lon)].filter(Boolean);
+            return parts.length ? parts.join(', ') : null;
+          });
+      })
+      .then(addr => {
+        if (!addr) return;
+        addressCache.set(key, addr);
+        try {
+          const slim = Object.fromEntries(Array.from(addressCache.entries()).slice(-250));
+          localStorage.setItem('kelana_geo_cache_v1', JSON.stringify(slim));
+        } catch {}
+        lastHazListSig = '';
+        clearTimeout(geoRenderTimer);
+        geoRenderTimer = setTimeout(renderAll, 150);
+      })
+      .catch(() => {})
+      .finally(() => pendingGeocode.delete(key));
+  }
+
+  function nearestKecamatanName(lat, lon) {
+    let best = KECAMATAN_SBY[0], bestD2 = Infinity;
+    for (const k of KECAMATAN_SBY) {
+      const d2 = (lat - k.lat) ** 2 + (lon - k.lon) ** 2;
+      if (d2 < bestD2) { bestD2 = d2; best = k; }
     }
-    const wil = wilayahSurabaya(lat, lon);
-    return best ? `Sekitar ${best.addr.split(',')[0]}, ${wil}` : `${wil} (${Number(lat).toFixed(5)}, ${Number(lon).toFixed(5)})`;
+    return best.name;
+  }
+
+  function resolveDetailedAddress(lat, lon) {
+    const la = Number(lat), lo = Number(lon);
+    if (!Number.isFinite(la) || !Number.isFinite(lo)) return 'Kota Surabaya';
+    const key = `${la.toFixed(4)},${lo.toFixed(4)}`;
+    if (addressCache.has(key)) return addressCache.get(key);
+    // Kick off real OpenStreetMap road lookup in background so exact street name fills in automatically
+    requestRealGeocode(key, la, lo);
+    let best = null, bestDist = Infinity;
+    for (const s of CITY_STREETS) { const d = haversineMeters(la, lo, s.lat, s.lon); if (d < bestDist) { bestDist = d; best = s; } }
+    if (best && bestDist <= 450) {
+      return `${best.addr}${bestDist > 120 ? ` (\u00b1${Math.round(bestDist)} m)` : ''}`;
+    }
+    return `Kec. ${nearestKecamatanName(la, lo)}, ${wilayahSurabaya(la, lo)}`;
   }
 
   function nearestKecamatanLabel(center, zoom) {
