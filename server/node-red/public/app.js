@@ -35,7 +35,7 @@
   ];
 
   const addressCache = new Map();
-  let state = { activeView: 'landing', activeHomeTab: 'hero', theme: localStorage.getItem('kelana_theme') || 'light', isAdmin: sessionStorage.getItem('kelana_admin') === '1', hazards: [], devices: [], clearedCount: 0, statsRange: '24h', historyItems: [], portalHistory: [], routeAdvisories: [], simRunning: true, activeTracks: [], routePreview: null, portalCatFilter: 'ALL', adminCatFilter: 'ALL', nearRadiusM: 400, nearConeDeg: 35, maxCrossTrackM: 75, showAdminUnits: true };
+  let state = { activeView: 'landing', activeHomeTab: 'hero', theme: localStorage.getItem('kelana_theme') || 'light', isAdmin: sessionStorage.getItem('kelana_admin') === '1', hazards: [], devices: [], clearedCount: 0, statsRange: '24h', historyItems: [], portalHistory: [], routeAdvisories: [], simRunning: true, activeTracks: [], routePreview: null, portalCatFilter: 'ALL', adminCatFilter: 'ALL', nearRadiusM: 400, nearConeDeg: 35, maxCrossTrackM: 75, routeAware: true, showAdminUnits: true, dropHazardMode: false };
   let publicMap = null, publicBaseLayers = [], publicMarkersLayer = null;
   const publicHazardMarkers = new Map();
   const adminHazardMarkers = new Map(), adminNodeMarkers = new Map(), adminRadiusCircles = new Map();
@@ -583,6 +583,7 @@
         state.nearRadiusM = nearR;
         state.nearConeDeg = coneD;
         state.maxCrossTrackM = crossM;
+        state.routeAware = c.alert.routeAware !== false;
         document.getElementById('rt-near-radius').value = nearR;
         document.getElementById('rt-early-radius').value = c.alert.earlyRadiusM || 400;
         document.getElementById('rt-cone-deg').value = coneD;
@@ -784,7 +785,20 @@
     const rp = state.routePreview;
     if (!rp || !rp.rleds) { bar.classList.add('hidden'); return; }
     bar.classList.remove('hidden');
+    const isVerified = rp.routeAware !== false;
+    state.routeAware = isVerified;
+    const tierBtn = document.getElementById('admin-tier-toggle-btn');
+    if (tierBtn) tierBtn.textContent = isVerified ? 'Tier: Terverifikasi (8-LED Rute)' : 'Tier: Reguler (Alert Simpel)';
     if (lbl) lbl.textContent = `${rp.routeName} (${rp.totalKm} km)`;
+
+    if (!isVerified) {
+      row.innerHTML = Array.from({ length: 8 }, (_, idx) => `<div class="led-px" style="background:#15803d;color:#ffffff;" title="Mode Reguler: LED simpel">${idx + 1}</div>`).join('');
+      if (note) {
+        note.textContent = 'Mode Reguler: pelaporan 6 tombol + alert simpel 400 m (tanpa peta segmen rute favorit).';
+        note.className = 'led-status-note';
+      }
+      return;
+    }
 
     const colorMap = {
       '.': { bg: '#15803d', fg: '#ffffff', name: 'Lancar' },
@@ -1166,6 +1180,19 @@
         adminMap.on('dragend moveend zoomend', () => {
           isMapDragging = false;
           if (pendingRenderAfterDrag) { pendingRenderAfterDrag = false; renderAll(); }
+        });
+        adminMap.on('click', async (e) => {
+          if (!state.dropHazardMode) return;
+          const cat = document.getElementById('admin-drop-type')?.value || 'MACET';
+          const res = await fetch('/api/admin/hazards/inject', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lat: e.latlng.lat, lon: e.latlng.lng, type: cat, confirm: true })
+          }).catch(() => null);
+          if (res && res.ok) {
+            showScenarioFeedback(`Laporan uji ${CATEGORY_META[cat]?.label || cat} ditambahkan di peta.`);
+            fetchTelemetry(true);
+          }
         });
       }
       setTimeout(() => { adminMap.invalidateSize(); renderAdminTracks(); }, 80);
@@ -1563,6 +1590,29 @@
     const btn = document.getElementById('admin-toggle-units-btn');
     if (btn) btn.textContent = state.showAdminUnits ? 'Unit: On' : 'Unit: Off';
     renderMarkersOnLayer(adminMarkersLayer, false);
+  });
+  document.getElementById('admin-drop-hazard-btn')?.addEventListener('click', () => {
+    state.dropHazardMode = !state.dropHazardMode;
+    const btn = document.getElementById('admin-drop-hazard-btn');
+    const sel = document.getElementById('admin-drop-type');
+    const mapEl = document.getElementById('admin-map');
+    if (btn) {
+      btn.classList.toggle('is-active', state.dropHazardMode);
+      btn.textContent = state.dropHazardMode ? 'Selesai Taruh' : '+ Taruh Laporan';
+    }
+    if (sel) sel.classList.toggle('hidden', !state.dropHazardMode);
+    if (mapEl) mapEl.classList.toggle('is-dropping', state.dropHazardMode);
+    if (state.dropHazardMode) showScenarioFeedback('Klik titik mana saja di rute peta (mis. ruas jalur luar) untuk menaruh laporan uji.');
+  });
+  document.getElementById('admin-tier-toggle-btn')?.addEventListener('click', async () => {
+    const nextAware = !state.routeAware;
+    state.routeAware = nextAware;
+    await fetch('/api/admin/config', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ alert: { routeAware: nextAware } })
+    }).catch(() => {});
+    fetchTelemetry(true);
   });
 
   document.getElementById('preset-1zone-btn').addEventListener('click', () => {

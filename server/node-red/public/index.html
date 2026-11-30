@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="/styles.css?v=97" />
+  <link rel="stylesheet" href="/styles.css?v=98" />
 </head>
 <body>
   <section id="landing-view" class="landing-view">
@@ -229,12 +229,25 @@
                 <h3>Peta Pemantauan Surabaya</h3>
                 <span class="card-hint" id="admin-map-legend">Garis hijau = rute • Koridor warna = zona alert searah 400 m (lebar ±75 m) • Cincin merah = unit dapat alert</span>
               </div>
-              <button type="button" id="admin-toggle-units-btn" class="btn-preset-sm">Unit: On</button>
+              <div class="action-btn-group">
+                <select id="admin-drop-type" class="btn-preset-sm hidden" aria-label="Jenis Laporan Uji">
+                  <option value="MACET" selected>Macet</option>
+                  <option value="HALANGAN">Insiden</option>
+                  <option value="GENANGAN">Genangan</option>
+                  <option value="HUJAN">Hujan</option>
+                </select>
+                <button type="button" id="admin-drop-hazard-btn" class="btn-preset-sm">+ Taruh Laporan</button>
+                <button type="button" id="admin-toggle-units-btn" class="btn-preset-sm">Unit: On</button>
+              </div>
             </div>
             <div id="admin-map" class="admin-map-canvas"></div>
             <div id="led-strip-bar" class="led-strip-bar hidden">
               <div class="led-strip-head">
-                <span class="led-strip-title"><strong>8-LED Stang</strong> <span id="led-route-label" class="card-hint">Rute Favorit</span></span>
+                <span class="led-strip-title">
+                  <strong>8-LED Stang</strong>
+                  <span id="led-route-label" class="card-hint">Rute Favorit</span>
+                  <button type="button" id="admin-tier-toggle-btn" class="filter-reset-chip">Tier: Terverifikasi</button>
+                </span>
                 <span id="led-status-note" class="led-status-note">Memantau segmen rute...</span>
               </div>
               <div class="led-hw-housing">
@@ -473,6 +486,6 @@
   </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
-  <script src="/app.js?v=97"></script>
+  <script src="/app.js?v=98"></script>
 </body>
 </html>
