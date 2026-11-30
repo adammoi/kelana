@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="/styles.css?v=92" />
+  <link rel="stylesheet" href="/styles.css?v=93" />
 </head>
 <body>
   <section id="landing-view" class="landing-view">
@@ -137,12 +137,12 @@
           <button type="button" id="recenter-map-btn" class="btn-icon-sm" title="Pusatkan Peta Surabaya">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
           </button>
-          <button type="button" id="close-sidebar-btn" class="btn-icon-sm" title="Tutup Panel">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"></polyline></svg>
-          </button>
         </div>
       </div>
-      <div class="vp-scope-caption">Ringkasan di area peta yang tampil:</div>
+      <div class="vp-scope-head">
+        <span class="vp-scope-caption" id="vp-scope-caption">Area peta (klik kategori untuk filter):</span>
+        <button type="button" id="portal-reset-filter-btn" class="filter-reset-chip hidden">Tampilkan Semua</button>
+      </div>
       <div class="viewport-mini-stats" id="viewport-mini-stats"></div>
       <div class="sidebar-tabs" role="tablist">
         <button type="button" class="sb-tab-btn active" data-sb-tab="reports"><span>Laporan Kota</span><span class="sb-count" id="sb-count-reports">0</span></button>
@@ -219,26 +219,38 @@
             <div id="scenario-feedback-banner" class="scenario-feedback hidden"></div>
           </div>
           <div class="sim-bar-actions">
-            <select id="scenario-select" class="glass-select" aria-label="Pilih Skenario">
-              <option value="s1_trust_arah">Skenario 1: Validasi 50%→100% &amp; Arah</option>
-              <option value="s2_hujan_clear">Skenario 2: Sensor Hujan &amp; Selesai</option>
-              <option value="s3_offline_lwt">Skenario 3: Putus Koneksi (LWT) &amp; Mute</option>
-              <option value="s4_skala_surabaya" selected>Skenario 4: Simulasi Surabaya (10 Unit)</option>
+            <select id="scenario-select" class="glass-select" aria-label="Pilih Skenario atau Rute">
+              <optgroup label="Skenario Pengujian">
+                <option value="s1_trust_arah">Skenario 1: Validasi 50%→100% &amp; Arah</option>
+                <option value="s2_hujan_clear">Skenario 2: Sensor Hujan &amp; Selesai</option>
+                <option value="s3_offline_lwt">Skenario 3: Putus Koneksi (LWT) &amp; Mute</option>
+                <option value="s4_skala_surabaya" selected>Skenario 4: Simulasi Surabaya (10 Unit)</option>
+              </optgroup>
+              <optgroup label="Rute Simulasi &amp; Custom" id="scenario-routes-optgroup">
+                <option value="route:__all__">Semua Rute (Bawaan + Custom)</option>
+              </optgroup>
             </select>
             <button type="button" id="run-scenario-btn" class="btn-sim-control btn-sim-start">Jalankan</button>
             <button type="button" id="toggle-simulator-btn" class="btn-sim-control btn-sim-stop hidden">Hentikan</button>
           </div>
+          <div id="scenario-guide-strip" class="scenario-guide-strip"></div>
         </section>
 
         <section class="admin-kpi-grid" id="admin-kpi-grid"></section>
 
         <section class="admin-workspace">
           <div class="admin-map-card glass-card">
-            <div class="card-head"><h3>Peta Pemantauan Surabaya</h3><span class="card-hint">Garis putus = rute skenario</span></div>
+            <div class="card-head"><h3>Peta Pemantauan Surabaya</h3><span class="card-hint" id="admin-map-legend">Garis hijau = rute • Lingkaran = zona alert 400 m</span></div>
             <div id="admin-map" class="admin-map-canvas"></div>
           </div>
           <div class="admin-table-card glass-card">
-            <div class="card-head"><h3>Tindak Lanjut Laporan Aktif</h3><span class="card-hint" id="admin-table-count">0 laporan</span></div>
+            <div class="card-head">
+              <h3>Tindak Lanjut Laporan Aktif</h3>
+              <div class="sidebar-head-actions">
+                <button type="button" id="admin-reset-filter-btn" class="filter-reset-chip hidden">Tampilkan Semua</button>
+                <span class="card-hint" id="admin-table-count">0 laporan</span>
+              </div>
+            </div>
             <div class="table-scroll">
               <table class="admin-table">
                 <thead><tr><th>Kategori</th><th>Lokasi &amp; Wilayah</th><th>Pelapor</th><th>Status</th><th>Aksi</th></tr></thead>
@@ -455,6 +467,6 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
-  <script src="/app.js?v=92"></script>
+  <script src="/app.js?v=93"></script>
 </body>
 </html>

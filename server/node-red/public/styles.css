@@ -216,7 +216,18 @@ html[data-theme="dark"] .btn-sim-secondary:hover { border-color: #4ade80; color:
 .admin-accordion[open] > summary::after { content: 'Tutup ▴'; }
 .admin-accordion[open] > summary { border-bottom: 1px solid var(--border-hairline); }
 .admin-accordion-body { padding: 14px 18px; }
-.vp-scope-caption { font-size: 0.7rem; font-weight: 600; color: var(--text-muted); padding: 0 14px 5px; }
+.vp-scope-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px 5px; }
+.vp-scope-caption { font-size: 0.7rem; font-weight: 600; color: var(--text-muted); }
+.filter-reset-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(21, 128, 61, 0.35); background: rgba(34, 197, 94, 0.14); color: #15803d; font-size: 0.7rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+html[data-theme="dark"] .filter-reset-chip { color: #86efac; border-color: rgba(74, 222, 128, 0.35); }
+.filter-reset-chip:hover { background: #15803d; color: #ffffff; }
+.scenario-guide-strip { flex: 1 0 100%; margin-top: 2px; padding: 10px 13px; border-radius: 12px; background: var(--bg-glass-inner); border: 1px solid var(--border-hairline); font-size: 0.78rem; line-height: 1.5; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
+.scenario-guide-strip strong { color: var(--text-primary); }
+.sg-note { color: var(--text-muted); font-size: 0.75rem; }
+.hw-stat-card.is-filterable { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease; }
+.hw-stat-card.is-filterable:hover { border-color: #15803d; transform: translateY(-1px); }
+.hw-stat-card.is-selected { border-color: #15803d; box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.25); background: rgba(34, 197, 94, 0.08); }
+html[data-theme="dark"] .hw-stat-card.is-selected { border-color: #4ade80; box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.28); }
 .admin-meta-strip { display: flex; flex-wrap: wrap; gap: 10px; }
 .meta-chip { padding: 9px 14px; border-radius: 12px; font-size: 0.82rem; display: flex; align-items: center; gap: 7px; }
 .meta-k { color: var(--text-muted); }
@@ -336,9 +347,12 @@ html[data-theme="dark"] .btn-submit-login { background: #22c55e; color: #052e16;
 
 /* Tambahan v80: Viewport Mini Stats, Runtime Tuning Bar, & Admin Action Buttons */
 .viewport-mini-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 14px 10px; }
-.vp-pill { padding: 6px 6px; border-radius: 10px; background: var(--bg-glass-inner); border: 1px solid var(--border-hairline); text-align: center; }
+.vp-pill { padding: 6px 6px; border-radius: 10px; background: var(--bg-glass-inner); border: 1px solid var(--border-hairline); text-align: center; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; width: 100%; }
+.vp-pill:hover { border-color: #15803d; }
+.vp-pill.is-selected { border-color: #15803d; background: rgba(34, 197, 94, 0.14); box-shadow: 0 0 0 1.5px rgba(21, 128, 61, 0.35); }
+html[data-theme="dark"] .vp-pill.is-selected { border-color: #4ade80; }
 .vp-pill strong { display: block; font-size: 0.92rem; font-weight: 800; line-height: 1.1; }
-.vp-pill span { display: block; font-size: 0.66rem; color: var(--text-muted); margin-top: 2px; }
+.vp-pill span { display: block; font-size: 0.66rem; color: var(--text-muted); margin-top: 2px; font-weight: 600; }
 .admin-runtime-bar { padding: 12px 18px; border-radius: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .runtime-bar-title strong { display: block; font-size: 0.88rem; }
 .runtime-bar-title span { display: block; font-size: 0.76rem; color: var(--text-muted); }
