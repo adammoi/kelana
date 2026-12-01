@@ -149,12 +149,15 @@
     existingLayers.length = 0;
     const isDark = state.theme === 'dark';
     const theme = isDark ? 'dark' : 'light';
-    let fellBack = false;
-    const tileOpts = { maxZoom: 18, maxNativeZoom: 15, updateWhenIdle: true, keepBuffer: 2 };
-    const baseLayer = L.tileLayer(`/tiles/${theme}/{z}/{x}/{y}.png?v=2`, tileOpts);
-    const refLayer = L.tileLayer(`/tiles/${theme}-ref/{z}/{x}/{y}.png?v=2`, tileOpts);
+    let fellBack = false, loadedCount = 0, errCount = 0;
+    const tileOpts = { maxZoom: 18, maxNativeZoom: 15, updateWhenIdle: false, keepBuffer: 2 };
+    const baseLayer = L.tileLayer(`/tiles/${theme}/{z}/{x}/{y}.png?v=3`, tileOpts);
+    const refLayer = L.tileLayer(`/tiles/${theme}-ref/{z}/{x}/{y}.png?v=3`, tileOpts);
+    baseLayer.on('tileload', () => { loadedCount++; });
     baseLayer.on('tileerror', () => {
-      if (fellBack) return; fellBack = true;
+      errCount++;
+      if (fellBack || loadedCount > 0 || errCount < 6 || !navigator.onLine) return;
+      fellBack = true;
       mapInstance.removeLayer(baseLayer); mapInstance.removeLayer(refLayer);
       const baseCdn = isDark
         ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
@@ -218,23 +221,18 @@
   }
 
   let geoRenderTimer = null;
+  const failedGeocode = new Map();
   function requestRealGeocode(key, lat, lon) {
     if (pendingGeocode.has(key) || addressCache.has(key)) return;
+    const retryAt = failedGeocode.get(key) || 0;
+    if (Date.now() < retryAt) return;
     pendingGeocode.add(key);
     fetch(`/api/geocode?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`)
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
         if (d && d.ok && d.address) return d.address;
-        // Fallback direct Nominatim if backend has no /api/geocode
-        return fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=17&accept-language=id`)
-          .then(r2 => (r2.ok ? r2.json() : null))
-          .then(j => {
-            const a = j?.address || {};
-            const road = a.road || a.pedestrian || a.residential || a.neighbourhood || '';
-            const area = a.suburb || a.village || a.city_district || '';
-            const parts = [road, area && area !== road ? area : '', wilayahSurabaya(lat, lon)].filter(Boolean);
-            return parts.length ? parts.join(', ') : null;
-          });
+        failedGeocode.set(key, Date.now() + 60000);
+        return null;
       })
       .then(addr => {
         if (!addr) return;
@@ -247,7 +245,7 @@
         clearTimeout(geoRenderTimer);
         geoRenderTimer = setTimeout(renderAll, 150);
       })
-      .catch(() => {})
+      .catch(() => { failedGeocode.set(key, Date.now() + 60000); })
       .finally(() => pendingGeocode.delete(key));
   }
 
@@ -1552,9 +1550,9 @@
     const icon = t === 'dark' ? SUN_SVG : MOON_SVG, lbl = t === 'dark' ? 'Terang' : 'Gelap';
     document.getElementById('theme-icon').innerHTML = icon; document.getElementById('theme-label').textContent = lbl;
     document.getElementById('admin-theme-icon').innerHTML = icon; document.getElementById('admin-theme-label').textContent = lbl;
-    if (publicMap) applyMinimalistBaseTiles(publicMap, publicBaseLayers);
-    if (adminMap) applyMinimalistBaseTiles(adminMap, adminBaseLayers);
-    if (rbMap) applyMinimalistBaseTiles(rbMap, rbBaseLayers);
+    if (publicMap) { applyMinimalistBaseTiles(publicMap, publicBaseLayers); publicMap.invalidateSize(false); }
+    if (adminMap) { applyMinimalistBaseTiles(adminMap, adminBaseLayers); adminMap.invalidateSize(false); }
+    if (rbMap) { applyMinimalistBaseTiles(rbMap, rbBaseLayers); rbMap.invalidateSize(false); }
     if (redrawBeamsStatic) redrawBeamsStatic();
   }
 
@@ -1821,5 +1819,5 @@
   initBeamsBackground();
   startHeroWordRotator();
   showView('landing');
-  setInterval(() => fetchTelemetry(false), 4000);
+  setInterval(() => fetchTelemetry(false), 1500);
 })();

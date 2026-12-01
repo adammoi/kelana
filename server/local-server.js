@@ -663,6 +663,7 @@ try {
 } catch {}
 let lastNominatimMs = 0;
 let nominatimQueue = Promise.resolve();
+let internetOfflineUntil = 0;
 
 function saveGeocodeCache() {
   try {
@@ -674,15 +675,17 @@ function saveGeocodeCache() {
 function reverseGeocodeStreet(lat, lon) {
   const key = `${Number(lat).toFixed(4)},${Number(lon).toFixed(4)}`;
   if (geocodeCache.has(key)) return Promise.resolve(geocodeCache.get(key));
+  if (Date.now() < internetOfflineUntil) return Promise.resolve(null);
   const task = nominatimQueue.then(async () => {
     if (geocodeCache.has(key)) return geocodeCache.get(key);
+    if (Date.now() < internetOfflineUntil) return null;
     const waitMs = Math.max(0, 1100 - (Date.now() - lastNominatimMs));
     if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
     lastNominatimMs = Date.now();
     try {
       const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=17&accept-language=id`;
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 12000);
+      const t = setTimeout(() => ctrl.abort(), 3000);
       const res = await fetch(url, {
         headers: { 'User-Agent': 'KELANA-PBL-StudentProject/1.0 (https://github.com/adammoi/kelana)' },
         signal: ctrl.signal,
@@ -702,6 +705,7 @@ function reverseGeocodeStreet(lat, lon) {
       }
       return label;
     } catch {
+      internetOfflineUntil = Date.now() + 60000;
       return null;
     }
   });
@@ -827,32 +831,36 @@ const server = http.createServer(async (req, res) => {
     const zNum = Number(z);
     if (zNum > 18) { res.writeHead(400); return res.end(); }
     const tileFile = path.join(TILES_DIR, style, z, x, `${y}.tile`);
-    if (fs.existsSync(tileFile)) {
-      const buf = fs.readFileSync(tileFile);
+    try {
+      const buf = await fs.promises.readFile(tileFile);
       const ctype = (buf[0] === 0xff && buf[1] === 0xd8) ? 'image/jpeg' : 'image/png';
       res.writeHead(200, { 'Content-Type': ctype, 'Cache-Control': 'public, max-age=604800', 'Content-Length': buf.length });
       return res.end(buf);
-    }
-    const arcgisService = {
-      light: 'Canvas/World_Light_Gray_Base',
-      'light-ref': 'Canvas/World_Light_Gray_Reference',
-      dark: 'Canvas/World_Dark_Gray_Base',
-      'dark-ref': 'Canvas/World_Dark_Gray_Reference',
-    }[style];
-    const upstream = `https://server.arcgisonline.com/ArcGIS/rest/services/${arcgisService}/MapServer/tile/${z}/${y}/${x}`;
-    try {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 4000);
-      const r = await fetch(upstream, { headers: { 'User-Agent': 'KELANA-PBL-StudentProject/1.0' }, signal: ctrl.signal });
-      clearTimeout(t);
-      if (r.ok) {
-        const buf = Buffer.from(await r.arrayBuffer());
-        const ctype = (buf[0] === 0xff && buf[1] === 0xd8) ? 'image/jpeg' : 'image/png';
-        fs.mkdir(path.dirname(tileFile), { recursive: true }, () => { fs.writeFile(tileFile, buf, () => {}); });
-        res.writeHead(200, { 'Content-Type': ctype, 'Cache-Control': 'public, max-age=604800', 'Content-Length': buf.length });
-        return res.end(buf);
-      }
     } catch {}
+    if (Date.now() >= internetOfflineUntil) {
+      const arcgisService = {
+        light: 'Canvas/World_Light_Gray_Base',
+        'light-ref': 'Canvas/World_Light_Gray_Reference',
+        dark: 'Canvas/World_Dark_Gray_Base',
+        'dark-ref': 'Canvas/World_Dark_Gray_Reference',
+      }[style];
+      const upstream = `https://server.arcgisonline.com/ArcGIS/rest/services/${arcgisService}/MapServer/tile/${z}/${y}/${x}`;
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 2500);
+        const r = await fetch(upstream, { headers: { 'User-Agent': 'KELANA-PBL-StudentProject/1.0' }, signal: ctrl.signal });
+        clearTimeout(t);
+        if (r.ok) {
+          const buf = Buffer.from(await r.arrayBuffer());
+          const ctype = (buf[0] === 0xff && buf[1] === 0xd8) ? 'image/jpeg' : 'image/png';
+          fs.mkdir(path.dirname(tileFile), { recursive: true }, () => { fs.writeFile(tileFile, buf, () => {}); });
+          res.writeHead(200, { 'Content-Type': ctype, 'Cache-Control': 'public, max-age=604800', 'Content-Length': buf.length });
+          return res.end(buf);
+        }
+      } catch {
+        internetOfflineUntil = Date.now() + 60000;
+      }
+    }
     if (style.endsWith('-ref')) {
       const emptySvg = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>';
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
