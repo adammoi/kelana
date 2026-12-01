@@ -52,7 +52,7 @@ const runtimeConfig = {
   },
   aggregation: {
     mergeRadiusM: 50,
-    clearRadiusM: 100,
+    clearRadiusM: 250,
     clearVotes: 2,
     confirmThreshold: 2.0,
     weights: { device: 1.0, sim: 1.0, web: 0.5, rainBonus: 0.5 },
@@ -451,11 +451,12 @@ function handleReport(devId, obj, source = 'device', skipEval = false) {
 
   if (type === 'CLEAR') {
     let cleared = 0;
+    const neededClearVotes = isVirtualSim ? runtimeConfig.aggregation.clearVotes : 1;
     for (const h of hazards.values()) {
       if (h.state === 'RESOLVED' || h.state === 'EXPIRED') continue;
       if (haversineM(lat, lon, h.lat, h.lon) <= runtimeConfig.aggregation.clearRadiusM) {
         h.clearVoters.add(devId);
-        if (h.clearVoters.size >= runtimeConfig.aggregation.clearVotes) {
+        if (h.clearVoters.size >= neededClearVotes) {
           h.state = 'RESOLVED';
           h.updated_at = now;
           cleared++;

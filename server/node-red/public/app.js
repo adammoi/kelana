@@ -877,15 +877,6 @@
     if (tierBtn) tierBtn.textContent = isVerified ? 'Tier: Terverifikasi (8-LED Rute)' : 'Tier: Reguler (Alert Simpel)';
     if (lbl) lbl.textContent = `${rp.routeName} (${rp.totalKm} km)`;
 
-    if (!isVerified) {
-      row.innerHTML = Array.from({ length: 8 }, (_, idx) => `<div class="led-px" style="background:#15803d;color:#ffffff;" title="Mode Reguler: LED simpel">${idx + 1}</div>`).join('');
-      if (note) {
-        note.textContent = 'Mode Reguler: pelaporan 6 tombol + alert simpel 400 m (tanpa peta segmen rute favorit).';
-        note.className = 'led-status-note';
-      }
-      return;
-    }
-
     const colorMap = {
       '.': { bg: '#15803d', fg: '#ffffff', name: 'Lancar' },
       H: { bg: '#dc2626', fg: '#ffffff', name: 'Insiden' },
@@ -893,8 +884,27 @@
       G: { bg: '#2563eb', fg: '#ffffff', name: 'Genangan' },
       R: { bg: '#0284c7', fg: '#ffffff', name: 'Hujan' }
     };
+    const catBg = { HALANGAN: '#dc2626', MACET: '#d97706', GENANGAN: '#2563eb', HUJAN: '#0284c7' };
     const al = rp.devAlert;
     const isNearAlert = Boolean(al && (al.state === 'PENDING' || al.state === 'CONFIRMED'));
+    const alertColor = isNearAlert ? (catBg[normalizeCategory(al.type)] || '#dc2626') : '#15803d';
+
+    if (!isVerified) {
+      const regBg = isNearAlert ? alertColor : '#15803d';
+      row.innerHTML = Array.from({ length: 8 }, (_, idx) => `<div class="led-px" style="background:${regBg};color:#ffffff;" title="Mode Reguler: LED simpel">${idx + 1}</div>`).join('');
+      if (note) {
+        if (isNearAlert) {
+          const catLbl = CATEGORY_META[normalizeCategory(al.type)]?.label || al.type;
+          note.textContent = `ALERT ${al.dist} m \u2022 ${catLbl} (Mode Reguler)`;
+          note.className = 'led-status-note is-alert';
+        } else {
+          note.textContent = 'Mode Reguler: pelaporan 6 tombol + alert simpel 400 m (tanpa peta segmen rute favorit).';
+          note.className = 'led-status-note';
+        }
+      }
+      return;
+    }
+
     const turn = isNearAlert ? (al.turn || 'LURUS') : 'LURUS';
     const chars = String(rp.rleds).padEnd(8, '.').slice(0, 8).split('');
     const hazardsAhead = [];
@@ -905,7 +915,7 @@
       const c = colorMap[ch] || colorMap['.'];
       if (ch !== '.') hazardsAhead.push(`Seg ${segNum} (${c.name})`);
       const dimSide = (turn === 'KANAN' && idx < 4) || (turn === 'KIRI' && idx >= 4);
-      const bg = isNearAlert && turn !== 'LURUS' && !dimSide ? (al.state === 'CONFIRMED' ? '#dc2626' : '#d97706') : c.bg;
+      const bg = isNearAlert && turn !== 'LURUS' && !dimSide ? alertColor : c.bg;
       return `<div class="led-px ${isHere ? 'is-here' : ''} ${dimSide ? 'is-dim' : ''}" style="background:${bg};color:${c.fg};" title="Segmen ${segNum}/8: ${c.name}${isHere ? ' (Posisi unit)' : ''}">${segNum}</div>`;
     }).join('');
 
