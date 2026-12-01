@@ -147,19 +147,21 @@
   function applyMinimalistBaseTiles(mapInstance, existingLayers) {
     existingLayers.forEach(l => mapInstance.removeLayer(l));
     existingLayers.length = 0;
-    const isDark = state.theme === 'dark';
-    const baseUrl = isDark ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}' : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
-    const refUrl = isDark ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}' : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+    const theme = state.theme === 'dark' ? 'dark' : 'light';
+    const localUrl = `/tiles/${theme}/{z}/{x}/{y}.png`;
     let fellBack = false;
-    const tileOpts = { maxZoom: 16, updateWhenIdle: true, keepBuffer: 1 };
-    const baseLayer = L.tileLayer(baseUrl, tileOpts), refLayer = L.tileLayer(refUrl, tileOpts);
+    const tileOpts = { maxZoom: 18, maxNativeZoom: 16, updateWhenIdle: true, keepBuffer: 2 };
+    const baseLayer = L.tileLayer(localUrl, tileOpts);
     baseLayer.on('tileerror', () => {
       if (fellBack) return; fellBack = true;
-      mapInstance.removeLayer(baseLayer); mapInstance.removeLayer(refLayer);
-      existingLayers.push(L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, updateWhenIdle: true, keepBuffer: 1, className: 'osm-fallback-tiles' }).addTo(mapInstance));
+      mapInstance.removeLayer(baseLayer);
+      const cdnUrl = theme === 'dark'
+        ? 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
+        : 'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
+      existingLayers.push(L.tileLayer(cdnUrl, { maxZoom: 18, updateWhenIdle: true, keepBuffer: 1 }).addTo(mapInstance));
     });
-    baseLayer.addTo(mapInstance); refLayer.addTo(mapInstance);
-    existingLayers.push(baseLayer, refLayer);
+    baseLayer.addTo(mapInstance);
+    existingLayers.push(baseLayer);
   }
 
   function haversineMeters(lat1, lon1, lat2, lon2) {

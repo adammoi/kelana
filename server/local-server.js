@@ -20,6 +20,7 @@ const DATA_DIR = path.join(ROOT, 'server', 'data');
 const CUSTOM_ROUTES_PATH = path.join(DATA_DIR, 'custom-routes.json');
 const DELETED_ROUTES_PATH = path.join(DATA_DIR, 'deleted-routes.json');
 const GEOCODE_CACHE_PATH = path.join(DATA_DIR, 'geocode-cache.json');
+const TILES_DIR = path.join(DATA_DIR, 'tiles');
 const HISTORY_FILE = path.join(DATA_DIR, 'history.jsonl');
 
 // Load mqtt from simulator's node_modules (no duplicate installs needed)
@@ -820,6 +821,37 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
   const method = req.method;
 
+  const mTile = /^\/tiles\/(light|dark)\/(\d{1,2})\/(\d+)\/(\d+)\.png$/.exec(p);
+  if (method === 'GET' && mTile) {
+    const [, theme, z, x, y] = mTile;
+    const zNum = Number(z);
+    if (zNum > 18) { res.writeHead(400); return res.end(); }
+    const tileFile = path.join(TILES_DIR, theme, z, x, `${y}.png`);
+    if (fs.existsSync(tileFile)) {
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800' });
+      return fs.createReadStream(tileFile).pipe(res);
+    }
+    const sub = ['a', 'b', 'c', 'd'][(Number(x) + Number(y)) % 4];
+    const style = theme === 'dark' ? 'dark_all' : 'light_all';
+    const upstream = `https://${sub}.basemaps.cartocdn.com/${style}/${z}/${x}/${y}.png`;
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 3500);
+      const r = await fetch(upstream, { headers: { 'User-Agent': 'KELANA-PBL-StudentProject/1.0' }, signal: ctrl.signal });
+      clearTimeout(t);
+      if (r.ok) {
+        const buf = Buffer.from(await r.arrayBuffer());
+        fs.mkdir(path.dirname(tileFile), { recursive: true }, () => { fs.writeFile(tileFile, buf, () => {}); });
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800', 'Content-Length': buf.length });
+        return res.end(buf);
+      }
+    } catch {}
+    const bg = theme === 'dark' ? '#0e1726' : '#e4ebf3';
+    const ln = theme === 'dark' ? '#1e2d44' : '#cbd5e1';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="${bg}"/><path d="M0 0H256M0 64H256M0 128H256M0 192H256M0 0V256M64 0V256M128 0V256M192 0V256" stroke="${ln}" stroke-width="1"/></svg>`;
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
+    return res.end(svg);
+  }
   if (method === 'GET' && p === '/api/hazards') {
     return sendJson(res, 200, { ok: true, hazards: serializeHazards(), route_preview: buildRouteStatusPreview() });
   }
