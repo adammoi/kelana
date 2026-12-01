@@ -69,11 +69,35 @@ const devices = new Map();       // devId -> device object
 const hazards = new Map();       // hid -> hazard object
 const lastAlertSent = new Map(); // devId -> { state, hid, ts }
 const history = [];              // chronological records for stats/history/heatmap
+const sseClients = new Set();    // active EventSource clients for instant UI push
+let sseTimer = null;
 let nextHidNum = 1;
 let activeScenarioId = '';
 let activeRouteId = '';
 let activeTracks = [];
 let simProc = null;
+
+function pushSseNow() {
+  sseTimer = null;
+  if (sseClients.size === 0) return;
+  const payload = `data: ${JSON.stringify({
+    hazards: serializeHazards(),
+    devices: Array.from(devices.values()),
+    route_preview: buildRouteStatusPreview(),
+  })}\n\n`;
+  for (const res of sseClients) {
+    try { res.write(payload); } catch { sseClients.delete(res); }
+  }
+}
+function broadcastState(immediate = false) {
+  if (sseClients.size === 0) return;
+  if (immediate) {
+    if (sseTimer) { clearTimeout(sseTimer); sseTimer = null; }
+    pushSseNow();
+    return;
+  }
+  if (!sseTimer) sseTimer = setTimeout(pushSseNow, 250);
+}
 
 if (fs.existsSync(HISTORY_FILE)) {
   const lines = fs.readFileSync(HISTORY_FILE, 'utf8').split(/\r?\n/).filter(Boolean);
@@ -406,7 +430,7 @@ function evaluateAlertForDevice(dev) {
   }
 }
 
-function handleReport(devId, obj, source = 'device') {
+function handleReport(devId, obj, source = 'device', skipEval = false) {
   const now = Date.now();
   const type = normalizeType(obj.type);
   if (!type) return { ok: false, error: 'invalid type' };
@@ -442,7 +466,10 @@ function handleReport(devId, obj, source = 'device') {
       time: new Date(now).toISOString(), category: 'CLEAR', status: 'CLEARED', trust_pct: 0,
       lat, lon, corridor: corridorOf(lat, lon), reporter_id: devId, is_sim: isSim, speed_kmh: spd, rain_detected: rain,
     });
-    if (cleared > 0) for (const d of devices.values()) evaluateAlertForDevice(d);
+    if (cleared > 0) {
+      for (const d of devices.values()) evaluateAlertForDevice(d);
+      broadcastState(true);
+    }
     return { ok: true, cleared };
   }
 
@@ -500,7 +527,10 @@ function handleReport(devId, obj, source = 'device') {
     reporter_id: devId, is_sim: isSim, speed_kmh: spd, rain_detected: rain,
   });
 
-  for (const d of devices.values()) evaluateAlertForDevice(d);
+  if (!skipEval) {
+    for (const d of devices.values()) evaluateAlertForDevice(d);
+    broadcastState(true);
+  }
   return { ok: true, hid: target.hid, state: target.state, score: target.score };
 }
 
@@ -528,6 +558,7 @@ mqttClient.on('message', (topic, payload) => {
       sim_mode: obj.sim !== undefined ? Boolean(obj.sim) : prev.sim_mode,
       last_seen: now,
     });
+    broadcastState(false);
   } else if (kind === 'pos') {
     const isVirtual = devId.startsWith('sim-');
     const prev = devices.get(devId) || { id: devId, online: true, sim: isVirtual, sim_mode: isVirtual };
@@ -548,6 +579,7 @@ mqttClient.on('message', (topic, payload) => {
     };
     devices.set(devId, dev);
     evaluateAlertForDevice(dev);
+    broadcastState(false);
   } else if (kind === 'report') {
     handleReport(devId, obj, 'device');
   }
@@ -569,6 +601,7 @@ function clearScenarioTimers() {
   scenarioTimers = [];
 }
 
+let routesCache = null;
 function loadBaseRoutes() {
   try { return JSON.parse(fs.readFileSync(ROUTES_PATH, 'utf8')); } catch { return {}; }
 }
@@ -582,9 +615,11 @@ function loadDeletedRoutes() {
   } catch { return []; }
 }
 function saveDeletedRoutes(arr) {
+  routesCache = null;
   fs.writeFileSync(DELETED_ROUTES_PATH, JSON.stringify([...new Set(arr)], null, 2) + '\n', 'utf8');
 }
 function loadRoutesFile() {
+  if (routesCache) return routesCache;
   const base = loadBaseRoutes();
   const custom = loadCustomRoutes();
   const deleted = new Set(loadDeletedRoutes());
@@ -593,9 +628,11 @@ function loadRoutesFile() {
     if (!deleted.has(k)) merged[k] = { ...v, builtin: true };
   }
   for (const [k, v] of Object.entries(custom)) merged[k] = { ...v, builtin: false };
+  routesCache = merged;
   return merged;
 }
 function saveCustomRoutes(customObj) {
+  routesCache = null;
   fs.writeFileSync(CUSTOM_ROUTES_PATH, JSON.stringify(customObj, null, 2) + '\n', 'utf8');
 }
 function calcPathKm(pts) {
@@ -872,6 +909,20 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
     return res.end(svg);
   }
+  if (method === 'GET' && p === '/api/events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+    });
+    res.write(': connected\n\n');
+    sseClients.add(res);
+    const keepAlive = setInterval(() => {
+      try { res.write(': ping\n\n'); } catch { clearInterval(keepAlive); sseClients.delete(res); }
+    }, 20000);
+    req.on('close', () => { clearInterval(keepAlive); sseClients.delete(res); });
+    return;
+  }
   if (method === 'GET' && p === '/api/hazards') {
     return sendJson(res, 200, { ok: true, hazards: serializeHazards(), route_preview: buildRouteStatusPreview() });
   }
@@ -903,6 +954,7 @@ const server = http.createServer(async (req, res) => {
       if (b.aggregation) Object.assign(runtimeConfig.aggregation, b.aggregation);
       if (b.ttl) Object.assign(runtimeConfig.ttl, b.ttl);
       for (const d of devices.values()) evaluateAlertForDevice(d);
+      broadcastState(true);
     }
     return sendJson(res, 200, { ok: true, config: runtimeConfig });
   }
@@ -916,11 +968,11 @@ const server = http.createServer(async (req, res) => {
     const fav = getActiveFavoriteTrack();
     const proj = fav ? projectOntoPolyline(fav.pts, lat, lon) : null;
     const hdg = proj && proj.crossM <= 120 ? proj.segHdg : (Number.isFinite(Number(b.hdg)) ? Number(b.hdg) : null);
-    const r = handleReport('admin-uji', { type, lat, lon, hdg, spd: 3.0, rain: type === 'GENANGAN' || type === 'HUJAN', sim: true }, 'device');
+    const r = handleReport('admin-uji', { type, lat, lon, hdg, spd: 3.0, rain: type === 'GENANGAN' || type === 'HUJAN', sim: true }, 'device', Boolean(b.confirm));
     if (b.confirm) {
-      handleReport('admin-uji-2', { type, lat, lon, hdg, spd: 3.0, rain: type === 'GENANGAN' || type === 'HUJAN', sim: true }, 'device');
+      handleReport('admin-uji-2', { type, lat, lon, hdg, spd: 3.0, rain: type === 'GENANGAN' || type === 'HUJAN', sim: true }, 'device', false);
     }
-    return sendJson(res, 200, { ok: true, ...r, route_preview: buildRouteStatusPreview() });
+    return sendJson(res, 200, { ok: true, ...r, hazards: serializeHazards(), route_preview: buildRouteStatusPreview() });
   }
   if (method === 'GET' && p === '/api/admin/simulator') {
     return sendJson(res, 200, { ok: true, running: Boolean(simProc), activeScenario: activeScenarioId, activeRouteId, activeTracks });
@@ -1202,6 +1254,7 @@ const server = http.createServer(async (req, res) => {
       target.updated_at = now;
       updated = true;
       for (const d of devices.values()) evaluateAlertForDevice(d);
+      broadcastState(true);
     }
     return sendJson(res, 200, {
       ok: true,
