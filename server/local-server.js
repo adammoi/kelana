@@ -350,12 +350,13 @@ function evaluateAlertForDevice(dev) {
         if (h.state === 'RESOLVED' || h.state === 'EXPIRED' || h.expires_at <= now) continue;
         const hp = projectOntoPolyline(fav.pts, h.lat, h.lon);
         if (!hp || hp.crossM > 85) continue;
-        const aheadM = hp.distAlongM - dp.distAlongM;
-        if (aheadM < -20) continue; // already passed behind rider
 
-        // Populate whole-route 8-LED segment map regardless of distance (solves fork decision early!)
+        // Populate whole-route 8-LED segment map identically to the Web 8-LED preview
         const segIdx = Math.max(0, Math.min(7, Math.floor((hp.distAlongM / hp.totalM) * 8)));
         if ((HAZ_SEV[h.type] || 0) > (HAZ_SEV[segTypes[segIdx]] || 0)) segTypes[segIdx] = h.type;
+
+        const aheadM = hp.distAlongM - dp.distAlongM;
+        if (aheadM < -20) continue; // already passed behind rider (do not trigger alert/buzzer)
 
         // Check immediate / early alert distance ALONG the route (follows 90-degree corners!)
         const allowEarly = a.earlyRadiusM > a.nearRadiusM && a.earlyTypes.includes(h.type);
