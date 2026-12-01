@@ -151,8 +151,8 @@
     const theme = isDark ? 'dark' : 'light';
     let fellBack = false;
     const tileOpts = { maxZoom: 18, maxNativeZoom: 15, updateWhenIdle: true, keepBuffer: 2 };
-    const baseLayer = L.tileLayer(`/tiles/${theme}/{z}/{x}/{y}.png`, tileOpts);
-    const refLayer = L.tileLayer(`/tiles/${theme}-ref/{z}/{x}/{y}.png`, tileOpts);
+    const baseLayer = L.tileLayer(`/tiles/${theme}/{z}/{x}/{y}.png?v=2`, tileOpts);
+    const refLayer = L.tileLayer(`/tiles/${theme}-ref/{z}/{x}/{y}.png?v=2`, tileOpts);
     baseLayer.on('tileerror', () => {
       if (fellBack) return; fellBack = true;
       mapInstance.removeLayer(baseLayer); mapInstance.removeLayer(refLayer);

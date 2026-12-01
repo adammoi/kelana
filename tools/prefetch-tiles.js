@@ -11,8 +11,6 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const TILES_DIR = path.join(ROOT, 'server', 'data', 'tiles', 'arcgis');
-const BASE_ROUTES = path.join(ROOT, 'tools', 'simulator', 'routes.json');
-const CUSTOM_ROUTES = path.join(ROOT, 'server', 'data', 'custom-routes.json');
 
 const args = process.argv.slice(2);
 const styles = args.includes('--light-only')
@@ -27,8 +25,8 @@ const SERVICES = {
   'dark-ref': 'Canvas/World_Dark_Gray_Reference',
 };
 
-// Surabaya bounding box
-const BBOX = { minLat: -7.36, maxLat: -7.19, minLon: 112.60, maxLon: 112.83 };
+// Surabaya bounding box (padded slightly for widescreen zoom 12 viewports)
+const BBOX = { minLat: -7.38, maxLat: -7.17, minLon: 112.56, maxLon: 112.86 };
 
 function latLonToTile(lat, lon, z) {
   const n = 2 ** z;
@@ -40,30 +38,14 @@ function latLonToTile(lat, lon, z) {
 
 function collectTiles() {
   const keys = new Set();
-  for (let z = 11; z <= 14; z++) {
+  // Full Surabaya coverage from zoom 11 to maxRouteZoom (default 15) so zooming anywhere offline never shows empty grid tiles
+  const maxFullZ = Math.min(15, maxRouteZoom);
+  for (let z = 11; z <= maxFullZ; z++) {
+    const pad = z <= 12 ? 1 : 0;
     const [x1, y1] = latLonToTile(BBOX.maxLat, BBOX.minLon, z);
     const [x2, y2] = latLonToTile(BBOX.minLat, BBOX.maxLon, z);
-    for (let x = x1; x <= x2; x++) {
-      for (let y = y1; y <= y2; y++) keys.add(`${z}/${x}/${y}`);
-    }
-  }
-  const routePts = [];
-  for (const fp of [BASE_ROUTES, CUSTOM_ROUTES]) {
-    try {
-      if (!fs.existsSync(fp)) continue;
-      const obj = JSON.parse(fs.readFileSync(fp, 'utf8'));
-      for (const r of Object.values(obj || {})) {
-        if (Array.isArray(r?.waypoints)) routePts.push(...r.waypoints);
-      }
-    } catch {}
-  }
-  for (let z = 15; z <= Math.min(16, maxRouteZoom); z++) {
-    for (const pt of routePts) {
-      if (!Array.isArray(pt) || pt.length < 2) continue;
-      const [cx, cy] = latLonToTile(Number(pt[0]), Number(pt[1]), z);
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dy = -1; dy <= 1; dy++) keys.add(`${z}/${cx + dx}/${cy + dy}`);
-      }
+    for (let x = x1 - pad; x <= x2 + pad; x++) {
+      for (let y = y1 - pad; y <= y2 + pad; y++) keys.add(`${z}/${x}/${y}`);
     }
   }
   return Array.from(keys);
