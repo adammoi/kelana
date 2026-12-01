@@ -147,21 +147,25 @@
   function applyMinimalistBaseTiles(mapInstance, existingLayers) {
     existingLayers.forEach(l => mapInstance.removeLayer(l));
     existingLayers.length = 0;
-    const theme = state.theme === 'dark' ? 'dark' : 'light';
-    const localUrl = `/tiles/${theme}/{z}/{x}/{y}.png`;
+    const isDark = state.theme === 'dark';
+    const theme = isDark ? 'dark' : 'light';
     let fellBack = false;
-    const tileOpts = { maxZoom: 18, maxNativeZoom: 16, updateWhenIdle: true, keepBuffer: 2 };
-    const baseLayer = L.tileLayer(localUrl, tileOpts);
+    const tileOpts = { maxZoom: 18, maxNativeZoom: 15, updateWhenIdle: true, keepBuffer: 2 };
+    const baseLayer = L.tileLayer(`/tiles/${theme}/{z}/{x}/{y}.png`, tileOpts);
+    const refLayer = L.tileLayer(`/tiles/${theme}-ref/{z}/{x}/{y}.png`, tileOpts);
     baseLayer.on('tileerror', () => {
       if (fellBack) return; fellBack = true;
-      mapInstance.removeLayer(baseLayer);
-      const cdnUrl = theme === 'dark'
-        ? 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-        : 'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
-      existingLayers.push(L.tileLayer(cdnUrl, { maxZoom: 18, updateWhenIdle: true, keepBuffer: 1 }).addTo(mapInstance));
+      mapInstance.removeLayer(baseLayer); mapInstance.removeLayer(refLayer);
+      const baseCdn = isDark
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+        : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+      const refCdn = isDark
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
+        : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+      existingLayers.push(L.tileLayer(baseCdn, tileOpts).addTo(mapInstance), L.tileLayer(refCdn, tileOpts).addTo(mapInstance));
     });
-    baseLayer.addTo(mapInstance);
-    existingLayers.push(baseLayer);
+    baseLayer.addTo(mapInstance); refLayer.addTo(mapInstance);
+    existingLayers.push(baseLayer, refLayer);
   }
 
   function haversineMeters(lat1, lon1, lat2, lon2) {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Pre-downloads Surabaya map tiles (light & dark) into server/data/tiles/
- * so KELANA maps render 100% offline during local tests and demos.
+ * Pre-downloads keyless ArcGIS Canvas Surabaya map tiles (light + dark, base + labels)
+ * into server/data/tiles/arcgis/ so KELANA renders 100% offline during local tests/demos.
  *
  * Usage: node tools/prefetch-tiles.js [--light-only] [--max-zoom=15]
  */
@@ -10,13 +10,22 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const TILES_DIR = path.join(ROOT, 'server', 'data', 'tiles');
+const TILES_DIR = path.join(ROOT, 'server', 'data', 'tiles', 'arcgis');
 const BASE_ROUTES = path.join(ROOT, 'tools', 'simulator', 'routes.json');
 const CUSTOM_ROUTES = path.join(ROOT, 'server', 'data', 'custom-routes.json');
 
 const args = process.argv.slice(2);
-const themes = args.includes('--light-only') ? ['light'] : ['light', 'dark'];
+const styles = args.includes('--light-only')
+  ? ['light', 'light-ref']
+  : ['light', 'light-ref', 'dark', 'dark-ref'];
 const maxRouteZoom = Number((args.find((a) => a.startsWith('--max-zoom=')) || '').split('=')[1]) || 15;
+
+const SERVICES = {
+  light: 'Canvas/World_Light_Gray_Base',
+  'light-ref': 'Canvas/World_Light_Gray_Reference',
+  dark: 'Canvas/World_Dark_Gray_Base',
+  'dark-ref': 'Canvas/World_Dark_Gray_Reference',
+};
 
 // Surabaya bounding box
 const BBOX = { minLat: -7.36, maxLat: -7.19, minLon: 112.60, maxLon: 112.83 };
@@ -31,7 +40,6 @@ function latLonToTile(lat, lon, z) {
 
 function collectTiles() {
   const keys = new Set();
-  // Whole Surabaya for zoom 11..14
   for (let z = 11; z <= 14; z++) {
     const [x1, y1] = latLonToTile(BBOX.maxLat, BBOX.minLon, z);
     const [x2, y2] = latLonToTile(BBOX.minLat, BBOX.maxLon, z);
@@ -39,7 +47,6 @@ function collectTiles() {
       for (let y = y1; y <= y2; y++) keys.add(`${z}/${x}/${y}`);
     }
   }
-  // High-detail corridor tiles along all saved routes (zoom 15..maxRouteZoom)
   const routePts = [];
   for (const fp of [BASE_ROUTES, CUSTOM_ROUTES]) {
     try {
@@ -62,15 +69,13 @@ function collectTiles() {
   return Array.from(keys);
 }
 
-async function downloadTile(theme, key) {
+async function downloadTile(style, key) {
   const [z, x, y] = key.split('/');
-  const out = path.join(TILES_DIR, theme, z, x, `${y}.png`);
-  if (fs.existsSync(out) && fs.statSync(out).size > 100) return 'cached';
-  const sub = ['a', 'b', 'c', 'd'][(Number(x) + Number(y)) % 4];
-  const style = theme === 'dark' ? 'dark_all' : 'light_all';
-  const url = `https://${sub}.basemaps.cartocdn.com/${style}/${z}/${x}/${y}.png`;
+  const out = path.join(TILES_DIR, style, z, x, `${y}.tile`);
+  if (fs.existsSync(out) && fs.statSync(out).size > 200) return 'cached';
+  const url = `https://server.arcgisonline.com/ArcGIS/rest/services/${SERVICES[style]}/MapServer/tile/${z}/${y}/${x}`;
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 8000);
+  const t = setTimeout(() => ctrl.abort(), 10000);
   try {
     const res = await fetch(url, {
       headers: { 'User-Agent': 'KELANA-PBL-StudentProject/1.0' },
@@ -79,6 +84,7 @@ async function downloadTile(theme, key) {
     clearTimeout(t);
     if (!res.ok) return 'fail';
     const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 100) return 'fail';
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, buf);
     return 'ok';
@@ -91,17 +97,17 @@ async function downloadTile(theme, key) {
 async function main() {
   const tiles = collectTiles();
   const jobs = [];
-  for (const th of themes) for (const k of tiles) jobs.push([th, k]);
-  console.log(`[TILES] Preparing ${jobs.length} tiles (${themes.join(', ')}) -> ${TILES_DIR}`);
+  for (const st of styles) for (const k of tiles) jobs.push([st, k]);
+  console.log(`[TILES] Preparing ${jobs.length} ArcGIS tiles (${styles.join(', ')}) -> ${TILES_DIR}`);
 
   let idx = 0, ok = 0, cached = 0, fail = 0;
-  const CONCURRENCY = 6;
+  const CONCURRENCY = 8;
   await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
     while (idx < jobs.length) {
-      const [th, k] = jobs[idx++];
-      const st = await downloadTile(th, k);
-      if (st === 'ok') ok++;
-      else if (st === 'cached') cached++;
+      const [st, k] = jobs[idx++];
+      const res = await downloadTile(st, k);
+      if (res === 'ok') ok++;
+      else if (res === 'cached') cached++;
       else fail++;
     }
   }));
