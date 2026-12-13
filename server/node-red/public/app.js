@@ -403,6 +403,7 @@
       if (state.showAdminUnits) {
         for (const d of state.devices) {
           if (!d.online || typeof d.last_lat !== 'number' || typeof d.last_lon !== 'number') continue;
+          if (Math.abs(d.last_lat) < 0.01 && Math.abs(d.last_lon) < 0.01) continue;
           const virtual = isVirtualSim(d);
           if (virtual && !state.simRunning) continue;
           seenNodes.add(d.id);
@@ -549,17 +550,10 @@
   };
 
   function updateScenarioGuide() {
-    const el = document.getElementById('scenario-guide-strip');
     const sel = document.getElementById('scenario-select');
-    const rSel = document.getElementById('scenario-route-select');
-    if (!el || !sel) return;
-    const val = sel.value || 's1_insiden_2dev';
-    const desc = SCENARIO_INFO[val] || SCENARIO_INFO.s1_insiden_2dev;
-    const rVal = rSel ? rSel.value : '__all__';
-    const rName = rVal === '__all__' ? 'Semua Rute' : (rbSavedRoutes[rVal]?.name || rVal);
-    const physOnline = state.devices.filter(d => !isVirtualSim(d) && d.online).map(d => d.id);
-    const physHint = physOnline.length ? `ESP32 online: ${physOnline.join(', ')}` : 'ESP32 fisik: 0 (mode sim)';
-    el.innerHTML = `<span><strong>${escHtml(rName)}:</strong> ${escHtml(desc)}</span><span class="sg-note">${escHtml(physHint)}</span>`;
+    if (!sel) return;
+    const desc = SCENARIO_INFO[sel.value] || SCENARIO_INFO.s1_insiden_2dev;
+    sel.title = desc;
   }
 
   function populateScenarioSelectWithRoutes() {
@@ -644,7 +638,7 @@
         document.getElementById('rt-early-radius').value = c.alert.earlyRadiusM || 400;
         document.getElementById('rt-cone-deg').value = coneD;
         const leg = document.getElementById('admin-map-legend');
-        if (leg) leg.textContent = `Hijau: rute \u00b7 Koridor: zona ${nearR} m \u00b7 Cincin merah: alert`;
+        if (leg) leg.textContent = `Hijau: rute \u00b7 Koridor: zona ${nearR} m \u00b7 Marker merah: alert`;
       }
       if (c.ttl) document.getElementById('rt-ttl-scale').value = c.ttl.scale || 0.05;
       const modeTxt = (c.alert && c.alert.earlyRadiusM > c.alert.nearRadiusM) ? `2-Zona (${c.alert.nearRadiusM}/${c.alert.earlyRadiusM} m)` : `1-Zona (${(c.alert && c.alert.nearRadiusM) || 400} m)`;
@@ -844,7 +838,7 @@
     const isVerified = rp.routeAware !== false;
     state.routeAware = isVerified;
     const tierBtn = document.getElementById('admin-tier-toggle-btn');
-    if (tierBtn) tierBtn.textContent = isVerified ? 'Terverifikasi (8-LED)' : 'Reguler (Simpel)';
+    if (tierBtn) tierBtn.textContent = isVerified ? 'Terverifikasi (8-LED)' : 'Reguler (Dasar)';
     if (lbl) lbl.textContent = `${rp.routeName} (${rp.totalKm} km)`;
 
     const colorMap = {
@@ -861,7 +855,7 @@
 
     if (!isVerified) {
       const regBg = isNearAlert ? alertColor : '#15803d';
-      row.innerHTML = Array.from({ length: 8 }, (_, idx) => `<div class="led-px" style="background:${regBg};color:#ffffff;" title="Mode Reguler: LED simpel">${idx + 1}</div>`).join('');
+      row.innerHTML = Array.from({ length: 8 }, (_, idx) => `<div class="led-px" style="background:${regBg};color:#ffffff;" title="Mode Reguler">${idx + 1}</div>`).join('');
       if (note) {
         if (isNearAlert) {
           const catLbl = CATEGORY_META[normalizeCategory(al.type)]?.label || al.type;
@@ -927,7 +921,11 @@
     document.getElementById('stat-trust-100').textContent = `${t100} titik`;
     document.getElementById('stat-trust-50').textContent = `${t50} titik`;
     document.getElementById('stat-nodes-online').textContent = `${activeNodes} unit`;
+    const physOnlineCnt = state.devices.filter(d => !isVirtualSim(d) && d.online).length;
+    const devBtn = document.getElementById('admin-device-drawer-btn');
+    if (devBtn) devBtn.textContent = physOnlineCnt > 0 ? `Perangkat (${physOnlineCnt})` : 'Perangkat';
     updateScenarioGuide();
+    if (!document.getElementById('device-floating-panel')?.classList.contains('hidden')) renderDemoDevices();
 
     const filteredHaz = state.adminCatFilter === 'ALL'
       ? state.hazards
@@ -1251,6 +1249,7 @@
 
   function showView(v) {
     closeHelpPopovers();
+    toggleDeviceFloatingPanel(false);
     isMapDragging = false; pendingRenderAfterDrag = false;
     ['landing-view','portal-view','admin-view'].forEach(id => document.getElementById(id).classList.add('hidden'));
     if (v === 'portal') {
@@ -1300,25 +1299,61 @@
           if (pendingRenderAfterDrag) { pendingRenderAfterDrag = false; renderAll(); }
         });
         adminMap.on('click', async (e) => {
-          if (!state.dropHazardMode) return;
+          const mode = state.mapPickMode;
+          if (!mode) return;
           const nowClick = Date.now();
-          if (nowClick - lastDropHazardMs < 400) return;
+          if (nowClick - lastDropHazardMs < 350) return;
           lastDropHazardMs = nowClick;
+          const lat = e.latlng.lat, lon = e.latlng.lng;
+
+          if (mode.kind === 'device') {
+            setAdminMapPickMode(null);
+            await sendDeviceDemoCmd(mode.devId, { action: 'spawn_route', routeId: mode.routeId, lat, lon, speed_kmh: 24 });
+            return;
+          }
+          if (mode.kind === 'sim') {
+            setAdminMapPickMode(null);
+            const routeId = document.getElementById('scenario-route-select')?.value || '';
+            const res = await fetch('/api/admin/sim/spawn-at', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ routeId, lat, lon, count: 2, dirMode: 'same' })
+            }).catch(() => null);
+            const d = res && res.ok ? await res.json().catch(() => null) : null;
+            if (d && d.ok) {
+              state.simRunning = true;
+              if (Array.isArray(d.activeTracks)) { state.activeTracks = d.activeTracks; renderAdminTracks(); }
+              updateSimulatorUI();
+              showScenarioFeedback(`Unit sim dimulai di ${d.routeName} (${d.start_m} m).`);
+              setTimeout(() => fetchTelemetry(true), 350);
+            } else {
+              showScenarioFeedback(d?.error || 'Gagal menempatkan unit sim.', true);
+            }
+            return;
+          }
+
+          // Default: manual hazard / alert placement
           const cat = document.getElementById('admin-drop-type')?.value || 'MACET';
-          // 0ms optimistic pin drop so map reacts instantly on click
+          const isConfirmed = (document.getElementById('admin-drop-trust')?.value || '100') === '100';
           const tempId = `opt_${nowClick}`;
           state.hazards = [
             ...state.hazards,
-            { hid: tempId, id: tempId, type: cat, lat: e.latlng.lat, lon: e.latlng.lng, state: 'CONFIRMED', trust_pct: 100, sources: 2, n: 2, reporter_id: 'admin-uji', created_at: nowClick, updated_at: nowClick }
+            {
+              hid: tempId, id: tempId, type: cat, lat, lon,
+              state: isConfirmed ? 'CONFIRMED' : 'PENDING',
+              trust_pct: isConfirmed ? 100 : 50,
+              sources: isConfirmed ? 2 : 1, n: isConfirmed ? 2 : 1,
+              reporter_id: 'admin-uji', created_at: nowClick, updated_at: nowClick
+            }
           ];
           lastAdminTableSig = '';
           renderAll();
           syncDropModePill(true);
-          showScenarioFeedback(`Laporan ${CATEGORY_META[cat]?.label || cat} terpasang.`);
+          showScenarioFeedback(`Laporan ${CATEGORY_META[cat]?.label || cat} (${isConfirmed ? '100%' : '50%'}) terpasang.`);
           const res = await fetch('/api/admin/hazards/inject', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ lat: e.latlng.lat, lon: e.latlng.lng, type: cat, confirm: true })
+            body: JSON.stringify({ lat, lon, type: cat, confirm: isConfirmed })
           }).catch(() => null);
           const data = res && res.ok ? await res.json().catch(() => null) : null;
           if (data && Array.isArray(data.hazards)) {
@@ -1508,7 +1543,7 @@
 
   function switchAdminTab(t) {
     closeHelpPopovers();
-    ['live','stats','history','routes'].forEach(k => document.getElementById(`admin-panel-${k}`).classList.toggle('hidden', k !== t));
+    ['live','stats','history','routes'].forEach(k => document.getElementById(`admin-panel-${k}`)?.classList.toggle('hidden', k !== t));
     document.querySelectorAll('.admin-tab-btn').forEach(x => x.classList.toggle('active', x.dataset.adminTab === t));
     if (t === 'live' && adminMap) setTimeout(() => { adminMap.invalidateSize(); renderAdminTracks(); }, 60);
     if (t === 'stats') loadInfluxStats(state.statsRange);
@@ -1732,18 +1767,35 @@
     if (btn) btn.textContent = state.showAdminUnits ? 'Unit: On' : 'Unit: Off';
     renderMarkersOnLayer(adminMarkersLayer, false);
   });
-  document.getElementById('admin-drop-hazard-btn')?.addEventListener('click', () => {
-    state.dropHazardMode = !state.dropHazardMode;
-    const btn = document.getElementById('admin-drop-hazard-btn');
+  function setAdminMapPickMode(mode) {
+    state.mapPickMode = mode || null;
+    state.dropHazardMode = Boolean(mode && mode.kind === 'hazard');
+    const hazBtn = document.getElementById('admin-drop-hazard-btn');
+    const simBtn = document.getElementById('admin-pick-sim-btn');
     const sel = document.getElementById('admin-drop-type');
+    const trustSel = document.getElementById('admin-drop-trust');
     const mapEl = document.getElementById('admin-map');
-    if (btn) {
-      btn.classList.toggle('is-active', state.dropHazardMode);
-      btn.textContent = state.dropHazardMode ? 'Selesai' : '+ Lapor';
+    const isHaz = Boolean(mode && mode.kind === 'hazard');
+    const isSim = Boolean(mode && mode.kind === 'sim');
+    if (hazBtn) {
+      hazBtn.classList.toggle('is-active', isHaz);
+      hazBtn.textContent = isHaz ? 'Selesai' : '+ Lapor';
     }
-    if (sel) sel.classList.toggle('hidden', !state.dropHazardMode);
-    if (mapEl) mapEl.classList.toggle('is-dropping', state.dropHazardMode);
+    if (simBtn) {
+      simBtn.classList.toggle('is-active', isSim);
+      simBtn.textContent = isSim ? 'Batal Sim' : '+ Start Sim';
+    }
+    if (sel) sel.classList.toggle('hidden', !isHaz);
+    if (trustSel) trustSel.classList.toggle('hidden', !isHaz);
+    if (mapEl) mapEl.classList.toggle('is-dropping', Boolean(mode));
     syncDropModePill(false);
+  }
+
+  document.getElementById('admin-drop-hazard-btn')?.addEventListener('click', () => {
+    setAdminMapPickMode(state.mapPickMode?.kind === 'hazard' ? null : { kind: 'hazard' });
+  });
+  document.getElementById('admin-pick-sim-btn')?.addEventListener('click', () => {
+    setAdminMapPickMode(state.mapPickMode?.kind === 'sim' ? null : { kind: 'sim' });
   });
   document.getElementById('admin-tier-toggle-btn')?.addEventListener('click', async () => {
     const nextAware = !state.routeAware;
@@ -1853,6 +1905,342 @@
   document.getElementById('admin-theme-toggle-btn').addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
   document.getElementById('recenter-map-btn').addEventListener('click', () => publicMap && publicMap.flyTo(SURABAYA_CENTER, CITY_ZOOM, { duration: 0.65 }));
 
+  let lastDemoSig = '';
+  const demoSelectedRoutes = {};
+
+  function showDemoFeedback(text, isError = false) {
+    const el = document.getElementById('demo-cmd-feedback');
+    if (!el) return;
+    el.textContent = text;
+    el.className = isError ? 'scenario-feedback is-error' : 'scenario-feedback';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.add('hidden'), 4500);
+  }
+
+  function decodeDeviceLedState(dev) {
+    const catColors = {
+      HALANGAN: { bg: '#dc2626', name: 'Merah (Insiden)' },
+      MACET: { bg: '#d97706', name: 'Kuning (Macet)' },
+      GENANGAN: { bg: '#2563eb', name: 'Biru (Genangan)' },
+      HUJAN: { bg: '#38bdf8', name: 'Putih-Cyan (Hujan)' }
+    };
+    const segColors = {
+      '.': { bg: '#15803d', name: 'Lancar' },
+      H: { bg: '#dc2626', name: 'Insiden' },
+      M: { bg: '#d97706', name: 'Macet' },
+      G: { bg: '#2563eb', name: 'Genangan' },
+      R: { bg: '#38bdf8', name: 'Hujan' }
+    };
+    if (!dev.online) {
+      return {
+        tone: 'is-alert',
+        label: 'Ungu kedip (1 Hz)',
+        detail: 'Wi-Fi / MQTT terputus atau perangkat mati.',
+        leds: Array.from({ length: 8 }, (_, i) => ({ num: i + 1, bg: '#9333ea', cls: 'is-blink-slow', tip: 'Wi-Fi / MQTT terputus' }))
+      };
+    }
+    const al = dev.last_alert || null;
+    if (dev.fix === false && !dev.sim_mode) {
+      return {
+        tone: 'is-stale',
+        label: 'Biru berjalan (scan)',
+        detail: 'MQTT aktif. Mencari sinyal GPS NEO-6M.',
+        leds: Array.from({ length: 8 }, (_, i) => ({ num: i + 1, bg: i < 2 ? '#2563eb' : '#1e3a8a', cls: i < 2 ? 'is-blink-fast' : 'is-dim', tip: 'Mencari GPS' }))
+      };
+    }
+    const alertAgeMs = al && al.ts ? (Date.now() - Number(al.ts)) : Infinity;
+    if (!al || (!dev.sim_mode && alertAgeMs > 20000)) {
+      return {
+        tone: 'is-stale',
+        label: 'Biru-cyan redup',
+        detail: 'GPS & MQTT aktif. Menunggu paket server.',
+        leds: Array.from({ length: 8 }, (_, i) => ({ num: i + 1, bg: '#0369a1', cls: '', tip: 'Menunggu paket server' }))
+      };
+    }
+    const st = String(al.state || 'CLEAR').toUpperCase();
+    if (st === 'PENDING' || st === 'CONFIRMED') {
+      const catKey = normalizeCategory(al.type);
+      const c = catColors[catKey] || catColors.HALANGAN;
+      const dist = Number(al.dist || 0);
+      const turn = String(al.turn || 'LURUS').toUpperCase();
+      const isNear = st === 'CONFIRMED' && dist <= 400;
+      const blinkCls = isNear ? 'is-blink-fast' : 'is-blink-slow';
+      const turnTxt = turn === 'KIRI' ? 'belok kiri (LED 1–4)' : (turn === 'KANAN' ? 'belok kanan (LED 5–8)' : 'lurus depan');
+      const modeLbl = st === 'PENDING'
+        ? `${c.name} kedip pelan (1 Hz) + buzzer`
+        : (isNear ? `${c.name} kedip cepat (5 Hz) + buzzer` : `${c.name} selang-seling (2 Hz) + buzzer`);
+      return {
+        tone: 'is-alert',
+        label: modeLbl,
+        detail: `Alert ${st === 'CONFIRMED' ? '100%' : '50%'} jarak ${dist} m · ${turnTxt}.`,
+        leds: Array.from({ length: 8 }, (_, i) => {
+          const dim = (turn === 'KIRI' && i >= 4) || (turn === 'KANAN' && i < 4);
+          return { num: i + 1, bg: dim ? '#14532d' : c.bg, cls: dim ? 'is-dim' : blinkCls, tip: dim ? 'Sisi aman' : modeLbl };
+        })
+      };
+    }
+    const rleds = String(al.rleds || '');
+    const devSeg = Number(al.dev_seg || 0);
+    if (rleds.length === 8) {
+      const issues = [];
+      const leds = rleds.split('').map((ch, idx) => {
+        const segNum = idx + 1;
+        const c = segColors[ch] || segColors['.'];
+        const isPos = devSeg === segNum && ch === '.';
+        if (ch !== '.') issues.push(`Seg ${segNum} (${c.name})`);
+        return {
+          num: segNum,
+          bg: isPos ? '#22c55e' : c.bg,
+          cls: isPos ? 'is-pulse-pos' : (devSeg === segNum ? 'is-here' : ''),
+          tip: `Seg ${segNum}/8: ${c.name}${devSeg === segNum ? ' (posisi unit)' : ''}`
+        };
+      });
+      const posTxt = devSeg ? `Posisi Seg ${devSeg}/8.` : 'Pantau 8 segmen rute.';
+      const issTxt = issues.length ? ` Gangguan: ${issues.join(', ')}.` : ' Rute lancar.';
+      return { tone: '', label: devSeg ? `LED ${devSeg} hijau terang` : '8-LED Rute', detail: `${posTxt}${issTxt}`, leds };
+    }
+    return {
+      tone: '',
+      label: 'Hijau stabil',
+      detail: 'Jalur aman.',
+      leds: Array.from({ length: 8 }, (_, i) => ({ num: i + 1, bg: '#15803d', cls: '', tip: 'Aman' }))
+    };
+  }
+
+  function renderDemoDevices() {
+    const grid = document.getElementById('demo-device-grid');
+    const sumEl = document.getElementById('demo-units-summary');
+    const showSim = Boolean(document.getElementById('demo-show-sim-toggle')?.checked);
+    if (!grid) return;
+
+    const phys = state.devices.filter(d => !isVirtualSim(d)).sort((a, b) => Number(b.online) - Number(a.online) || String(a.id).localeCompare(String(b.id)));
+    const sims = state.devices.filter(d => isVirtualSim(d) && (d.online || state.simRunning)).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    if (sumEl) sumEl.textContent = `${phys.length} fisik · ${sims.length} sim`;
+
+    const list = showSim ? [...phys, ...sims] : phys;
+    const routeIds = Object.keys(rbSavedRoutes);
+    const sig = `${showSim}|${routeIds.join(',')}|` + JSON.stringify(list.map(d => [d.id, d.online, d.sim_mode, d.fix, d.sat, d.rssi, d.q, Math.round(Number(d.last_spd || 0)), d.last_alert?.state, d.last_alert?.type, d.last_alert?.dist, d.last_alert?.rleds, d.last_alert?.dev_seg]));
+    if (sig === lastDemoSig) return;
+    lastDemoSig = sig;
+
+    if (list.length === 0) {
+      grid.innerHTML = `<div class="demo-unit-card glass-card"><p class="inc-address">Belum ada ESP32 fisik terhubung.</p><p class="card-hint">Nyalakan ESP32 atau centang <strong>Sim</strong> di atas.</p></div>`;
+      return;
+    }
+
+    const routeOptsHtml = (selectedId) => routeIds.length
+      ? routeIds.map(id => `<option value="${escHtml(id)}" ${selectedId === id ? 'selected' : ''}>${escHtml(rbSavedRoutes[id]?.name || id)}</option>`).join('')
+      : '<option value="">Belum ada rute</option>';
+
+    grid.innerHTML = list.map(d => {
+      const isPhys = !isVirtualSim(d);
+      const ledInfo = decodeDeviceLedState(d);
+      const selRoute = demoSelectedRoutes[d.id] || routeIds[0] || '';
+      const modeTag = d.sim_mode ? 'SIM' : 'GPS';
+      const gpsTxt = d.sim_mode ? 'SIM' : (d.fix === false ? `No Fix (${d.sat ?? 0})` : `Fix (${d.sat ?? 0})`);
+      const spdTxt = `${Math.round(Number(d.last_spd || 0))} km/j`;
+      const rssiTxt = d.rssi != null ? `${d.rssi} dBm` : '-';
+      const qTxt = `${Number(d.q || 0)}`;
+      const hasCoords = typeof d.last_lat === 'number' && typeof d.last_lon === 'number' && (Math.abs(d.last_lat) >= 0.01 || Math.abs(d.last_lon) >= 0.01);
+      const locTxt = hasCoords ? resolveDetailedAddress(d.last_lat, d.last_lon) : 'Belum ada posisi';
+      const focusBtn = hasCoords ? `<button type="button" class="btn-preset-sm" data-demo-focus="${escHtml(d.id)}" data-lat="${d.last_lat}" data-lon="${d.last_lon}">Fokus</button>` : '';
+      const ledDots = ledInfo.leds.map(px => `<div class="led-px ${px.cls}" style="background:${px.bg};" title="${escHtml(px.tip)}">${px.num}</div>`).join('');
+
+      const controlsHtml = isPhys ? `
+        <div class="demo-ctrl-block">
+          <span class="demo-ctrl-label">Mode &amp; Laju</span>
+          <div class="demo-ctrl-row">
+            <button type="button" class="btn-preset-sm ${d.sim_mode ? 'is-active' : ''}" data-demo-cmd="sim_on" data-dev="${escHtml(d.id)}">SIM On</button>
+            <button type="button" class="btn-preset-sm ${!d.sim_mode ? 'is-active' : ''}" data-demo-cmd="sim_off" data-dev="${escHtml(d.id)}">GPS</button>
+            <button type="button" class="btn-preset-sm" data-demo-cmd="set_speed" data-speed="0" data-dev="${escHtml(d.id)}">Stop</button>
+            <button type="button" class="btn-preset-sm" data-demo-cmd="set_speed" data-speed="24" data-dev="${escHtml(d.id)}">24</button>
+            <button type="button" class="btn-preset-sm" data-demo-cmd="set_speed" data-speed="45" data-dev="${escHtml(d.id)}">45</button>
+          </div>
+          <div class="demo-ctrl-row">
+            <select class="glass-select demo-route-select" data-demo-route-for="${escHtml(d.id)}" aria-label="Pilih rute untuk ${escHtml(d.id)}">${routeOptsHtml(selRoute)}</select>
+            <button type="button" class="btn-preset-sm" data-demo-cmd="spawn_route" data-dev="${escHtml(d.id)}">Spawn</button>
+            <button type="button" class="btn-preset-sm" data-demo-cmd="pick_spawn" data-dev="${escHtml(d.id)}">Pilih Titik</button>
+          </div>
+          <span class="demo-ctrl-label">Uji LED &amp; Buzzer (8 dtk)</span>
+          <div class="demo-ctrl-row">
+            <button type="button" class="btn-preset-sm" data-demo-cmd="test_alert" data-alert-type="HALANGAN" data-dev="${escHtml(d.id)}">Insiden</button>
+            <button type="button" class="btn-preset-sm" data-demo-cmd="test_alert" data-alert-type="MACET" data-dev="${escHtml(d.id)}">Macet</button>
+            <button type="button" class="btn-preset-sm" data-demo-cmd="test_alert" data-alert-type="GENANGAN" data-dev="${escHtml(d.id)}">Genangan</button>
+            <button type="button" class="btn-preset-sm" data-demo-cmd="test_alert" data-alert-type="HUJAN" data-dev="${escHtml(d.id)}">Hujan</button>
+            <button type="button" class="btn-preset-sm" data-demo-cmd="test_clear" data-dev="${escHtml(d.id)}">Aman</button>
+          </div>
+        </div>` : `<div class="card-hint">Unit sim (baca saja).</div>`;
+
+      return `
+        <article class="demo-unit-card glass-card">
+          <div class="demo-unit-head">
+            <div class="demo-unit-id">
+              <span>${escHtml(d.id)}</span>
+              <span class="node-tag ${isPhys ? 'tag-phys' : ''}">${isPhys ? `ESP32 · ${modeTag}` : 'Sim'}</span>
+            </div>
+            <div class="dfp-head-actions">
+              ${focusBtn}
+              <span class="demo-status-pill ${d.online ? 'is-on' : 'is-off'}">${d.online ? 'Online' : 'Offline'}</span>
+            </div>
+          </div>
+          <div class="card-hint">${escHtml(locTxt)}${d.fw ? ` · fw ${escHtml(d.fw)}` : ''}</div>
+          <div class="demo-metrics-row">
+            <div class="demo-metric-cell"><span>GPS</span><strong>${escHtml(gpsTxt)}</strong></div>
+            <div class="demo-metric-cell"><span>Laju</span><strong>${escHtml(spdTxt)}</strong></div>
+            <div class="demo-metric-cell"><span>Wi-Fi</span><strong>${escHtml(rssiTxt)}</strong></div>
+            <div class="demo-metric-cell"><span>Antre</span><strong>${escHtml(qTxt)}</strong></div>
+          </div>
+          <div class="led-hw-housing">
+            <span class="led-end-lbl">1</span>
+            <div class="led-dots-row">${ledDots}</div>
+            <span class="led-end-lbl">8</span>
+          </div>
+          <div class="demo-led-explain ${ledInfo.tone}">
+            <strong>${escHtml(ledInfo.label)}:</strong> ${escHtml(ledInfo.detail)}
+          </div>
+          ${controlsHtml}
+        </article>`;
+    }).join('');
+  }
+
+  function toggleDeviceFloatingPanel(forceOpen) {
+    const panel = document.getElementById('device-floating-panel');
+    const btn = document.getElementById('admin-device-drawer-btn');
+    if (!panel) return;
+    const isOpen = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !isOpen);
+    if (btn) {
+      btn.classList.toggle('is-active', isOpen);
+      btn.setAttribute('aria-expanded', String(isOpen));
+    }
+    if (isOpen) {
+      closeHelpPopovers();
+      loadSavedRoutes().then(() => { lastDemoSig = ''; renderDemoDevices(); });
+      fetchTelemetry(true);
+    }
+  }
+
+  async function sendDeviceDemoCmd(devId, payload) {
+    try {
+      const res = await fetch(`/api/admin/devices/${encodeURIComponent(devId)}/cmd`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const d = res.ok ? await res.json().catch(() => null) : null;
+      if (!d || !d.ok) {
+        showDemoFeedback(d?.error || `Gagal kirim ke ${devId}.`, true);
+        return;
+      }
+      if (Array.isArray(d.activeTracks)) {
+        state.activeTracks = d.activeTracks;
+        renderAdminTracks();
+      }
+      if (adminMap && Number.isFinite(Number(d.lat)) && Number.isFinite(Number(d.lon)) && (Math.abs(Number(d.lat)) >= 0.01 || Math.abs(Number(d.lon)) >= 0.01)) {
+        adminMap.flyTo([Number(d.lat), Number(d.lon)], Math.max(adminMap.getZoom(), 15), { duration: 0.45 });
+      }
+      showDemoFeedback(`${payload.action} terkirim ke ${devId}.`);
+      lastDemoSig = '';
+      setTimeout(() => fetchTelemetry(true), 250);
+    } catch {
+      showDemoFeedback(`Server tidak merespons untuk ${devId}.`, true);
+    }
+  }
+
+  document.getElementById('admin-device-drawer-btn')?.addEventListener('click', () => toggleDeviceFloatingPanel());
+  document.getElementById('close-device-panel-btn')?.addEventListener('click', () => toggleDeviceFloatingPanel(false));
+
+  document.getElementById('demo-show-sim-toggle')?.addEventListener('change', () => {
+    lastDemoSig = '';
+    renderDemoDevices();
+  });
+  document.getElementById('demo-refresh-btn')?.addEventListener('click', () => {
+    lastDemoSig = '';
+    fetchTelemetry(true);
+    renderDemoDevices();
+  });
+  document.getElementById('demo-device-grid')?.addEventListener('change', (e) => {
+    const sel = e.target.closest('.demo-route-select');
+    if (sel) demoSelectedRoutes[sel.dataset.demoRouteFor] = sel.value;
+  });
+  document.getElementById('demo-device-grid')?.addEventListener('click', (e) => {
+    const focusBtn = e.target.closest('[data-demo-focus]');
+    if (focusBtn) {
+      switchAdminTab('live');
+      if (adminMap) adminMap.flyTo([Number(focusBtn.dataset.lat), Number(focusBtn.dataset.lon)], 16, { duration: 0.45 });
+      return;
+    }
+    const btn = e.target.closest('[data-demo-cmd]');
+    if (!btn) return;
+    const devId = btn.dataset.dev;
+    const action = btn.dataset.demoCmd;
+    if (action === 'sim_on') {
+      const sel = btn.closest('.demo-unit-card')?.querySelector('.demo-route-select');
+      const routeId = sel ? sel.value : '';
+      demoSelectedRoutes[devId] = routeId;
+      sendDeviceDemoCmd(devId, { action, routeId, speed_kmh: 24 });
+    } else if (action === 'set_speed') {
+      sendDeviceDemoCmd(devId, { action, speed_kmh: Number(btn.dataset.speed || 0) });
+    } else if (action === 'spawn_route') {
+      const sel = btn.closest('.demo-unit-card')?.querySelector('.demo-route-select');
+      const routeId = sel ? sel.value : '';
+      demoSelectedRoutes[devId] = routeId;
+      sendDeviceDemoCmd(devId, { action, routeId, speed_kmh: 24, start_pct: 0 });
+    } else if (action === 'pick_spawn') {
+      const sel = btn.closest('.demo-unit-card')?.querySelector('.demo-route-select');
+      const routeId = sel ? sel.value : '';
+      demoSelectedRoutes[devId] = routeId;
+      switchAdminTab('live');
+      setAdminMapPickMode({ kind: 'device', devId, routeId });
+      showDemoFeedback(`Klik titik pada rute di peta untuk ${devId}.`);
+    } else if (action === 'test_alert') {
+      sendDeviceDemoCmd(devId, { action, alertType: btn.dataset.alertType || 'HALANGAN', dist: 150, turn: 'LURUS' });
+    } else {
+      sendDeviceDemoCmd(devId, { action });
+    }
+  });
+
+  // Draggable Floating Perangkat Panel
+  (() => {
+    const panel = document.getElementById('device-floating-panel');
+    const handle = document.getElementById('dfp-drag-handle');
+    if (!panel || !handle) return;
+    let dragging = false, offX = 0, offY = 0;
+    const clampPanel = () => {
+      if (panel.classList.contains('hidden') || !panel.style.left) return;
+      const rect = panel.getBoundingClientRect();
+      const maxL = Math.max(8, window.innerWidth - rect.width - 8);
+      const maxT = Math.max(64, window.innerHeight - Math.min(rect.height, 140) - 8);
+      panel.style.left = `${Math.max(8, Math.min(maxL, rect.left))}px`;
+      panel.style.top = `${Math.max(64, Math.min(maxT, rect.top))}px`;
+    };
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, input, label, select')) return;
+      const rect = panel.getBoundingClientRect();
+      dragging = true;
+      offX = e.clientX - rect.left;
+      offY = e.clientY - rect.top;
+      panel.style.left = `${rect.left}px`;
+      panel.style.top = `${rect.top}px`;
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+      handle.classList.add('is-dragging');
+      handle.setPointerCapture?.(e.pointerId);
+    });
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const rect = panel.getBoundingClientRect();
+      const maxL = Math.max(8, window.innerWidth - rect.width - 8);
+      const maxT = Math.max(64, window.innerHeight - 60);
+      panel.style.left = `${Math.max(8, Math.min(maxL, e.clientX - offX))}px`;
+      panel.style.top = `${Math.max(64, Math.min(maxT, e.clientY - offY))}px`;
+    });
+    const endDrag = () => { if (!dragging) return; dragging = false; handle.classList.remove('is-dragging'); };
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+    window.addEventListener('resize', clampPanel, { passive: true });
+  })();
+
   const JIT_STORAGE_KEY = 'kelana_jit_seen_v1';
   let jitSeen = {};
   try { jitSeen = JSON.parse(localStorage.getItem(JIT_STORAGE_KEY) || '{}') || {}; } catch { jitSeen = {}; }
@@ -1879,8 +2267,14 @@
     const pill = document.getElementById('jit-admin-drop');
     const txt = document.getElementById('jit-admin-drop-text');
     if (!pill) return;
-    pill.classList.toggle('hidden', !state.dropHazardMode);
-    if (txt && state.dropHazardMode) {
+    const mode = state.mapPickMode;
+    pill.classList.toggle('hidden', !mode);
+    if (!txt || !mode) return;
+    if (mode.kind === 'device') {
+      txt.textContent = `Klik titik rute untuk posisi awal ${mode.devId}.`;
+    } else if (mode.kind === 'sim') {
+      txt.textContent = 'Klik titik rute untuk posisi awal unit sim.';
+    } else {
       txt.textContent = droppedOnce
         ? 'Terpasang. Klik titik lain atau klik Selesai.'
         : 'Klik titik pada rute untuk pasang laporan.';
@@ -1944,7 +2338,7 @@
     if (!e.target.closest('.help-popover') && !e.target.closest('.btn-help-pill')) closeHelpPopovers();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeHelpPopovers();
+    if (e.key === 'Escape') { closeHelpPopovers(); toggleDeviceFloatingPanel(false); setAdminMapPickMode(null); }
   });
 
   applyTheme(state.theme);
