@@ -465,3 +465,41 @@ html[data-theme="dark"] .led-status-note.is-alert { color: #fca5a5; }
 @media (max-width: 1120px) {
   .route-builder-grid { grid-template-columns: 1fr; }
 }
+
+/* Contextual / Just-in-Time Tutorials & Quick-Help Popovers */
+.btn-icon-pill, .btn-help-pill { width: 36px; min-width: 36px; height: 36px; padding: 0; font-weight: 800; }
+.btn-help-pill[aria-expanded="true"] { border-color: #15803d; background: rgba(34, 197, 94, 0.18); color: #15803d; }
+html[data-theme="dark"] .btn-help-pill[aria-expanded="true"] { border-color: #4ade80; color: #86efac; }
+.btn-help-mini { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border-subtle); background: var(--bg-control); color: var(--text-primary); font-size: 0.75rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.btn-help-mini:hover, .btn-help-mini[aria-expanded="true"] { border-color: #15803d; background: rgba(34, 197, 94, 0.16); color: #15803d; }
+html[data-theme="dark"] .btn-help-mini:hover, html[data-theme="dark"] .btn-help-mini[aria-expanded="true"] { border-color: #4ade80; color: #86efac; }
+
+.jit-banner { display: flex; align-items: center; gap: 9px; padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(21, 128, 61, 0.34); background: rgba(34, 197, 94, 0.11); color: var(--text-primary); font-size: 0.8125rem; line-height: 1.45; }
+html[data-theme="dark"] .jit-banner { background: rgba(34, 197, 94, 0.13); border-color: rgba(74, 222, 128, 0.32); }
+.jit-banner-sidebar { margin: 0 14px 8px; padding: 7px 10px; font-size: 0.78rem; }
+.jit-badge { flex-shrink: 0; padding: 2px 8px; border-radius: 999px; background: #15803d; color: #ffffff; font-size: 0.75rem; font-weight: 700; }
+html[data-theme="dark"] .jit-badge { background: #22c55e; color: #052e16; }
+.jit-text { flex: 1; min-width: 0; color: var(--text-secondary); }
+.jit-text strong { color: var(--text-primary); }
+.jit-close-btn { flex-shrink: 0; width: 26px; height: 26px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text-muted); font-size: 0.8125rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.jit-close-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
+
+.admin-map-stage { position: relative; width: 100%; }
+.jit-floating-pill { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 650; max-width: calc(100% - 92px); display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border-radius: 999px; background: rgba(15, 23, 42, 0.92); color: #f8fafc; border: 1px solid rgba(74, 222, 128, 0.55); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28); font-size: 0.8rem; font-weight: 600; line-height: 1.3; pointer-events: none; }
+.jit-dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; flex-shrink: 0; }
+
+.led-help-panel { padding: 8px 11px; border-radius: 9px; background: var(--bg-glass-card); border: 1px solid var(--border-subtle); font-size: 0.78rem; line-height: 1.5; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; }
+.led-help-panel strong { color: var(--text-primary); }
+
+.help-popover { position: fixed; top: 74px; right: 16px; z-index: 1150; width: min(360px, calc(100vw - 24px)); padding: 14px 15px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px; }
+.help-popover-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.9rem; color: var(--text-primary); }
+.help-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); }
+.help-steps strong { color: var(--text-primary); }
+.help-steps code { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; padding: 1px 5px; border-radius: 5px; background: var(--bg-glass-inner); border: 1px solid var(--border-hairline); color: var(--text-primary); }
+.help-popover-foot { display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--border-hairline); }
+
+@media (max-width: 768px) {
+  .btn-icon-pill, .btn-help-pill { width: 34px; min-width: 34px; height: 34px; }
+  .jit-banner { padding: 7px 10px; font-size: 0.78rem; }
+  .jit-floating-pill { border-radius: 12px; font-size: 0.75rem; padding: 6px 10px; }
+}

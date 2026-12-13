@@ -4,12 +4,12 @@
   const ROTATING_INCIDENT_WORDS = ['Kemacetan', 'Genangan Air', 'Insiden Jalan', 'Cuaca Hujan'];
 
   const CATEGORY_META = {
-    HALANGAN: { key: 'HALANGAN', label: 'Insiden', btnName: 'Tombol Merah', desc: 'Kecelakaan, pohon tumbang, atau hambatan badan jalan.', color: '#ef4444', fg: '#ffffff', weight: 1.0, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>' },
-    MACET: { key: 'MACET', label: 'Macet', btnName: 'Tombol Kuning', desc: 'Kepadatan lalu lintas atau antrean kendaraan melambat.', color: '#f59e0b', fg: '#0f172a', weight: 0.85, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="6" width="18" height="10" rx="2"/><circle cx="7.5" cy="16.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/><path d="M5 6l2-3h10l2 3"/></svg>' },
-    GENANGAN: { key: 'GENANGAN', label: 'Genangan', btnName: 'Tombol Biru', desc: 'Genangan air permukaan jalan atau banjir lokal.', color: '#3b82f6', fg: '#ffffff', weight: 0.9, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 15c2 0 3-1.5 5-1.5s3 1.5 5 1.5 3-1.5 5-1.5 3 1.5 5 1.5"/><path d="M12 3l3.2 4.5a4 4 0 1 1-6.4 0L12 3z"/></svg>' },
-    HUJAN: { key: 'HUJAN', label: 'Hujan', btnName: 'Tombol Putih', desc: 'Curah hujan di ruas jalan (diperkuat sensor hujan LM393).', color: '#38bdf8', fg: '#0f172a', border: '#e2e8f0', weight: 0.65, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><path d="M8 19v2M12 17v4M16 19v2"/></svg>' },
-    CLEAR: { key: 'CLEAR', label: 'Selesai / Aman', btnName: 'Tombol Hijau', desc: 'Konfirmasi dari pengendara bahwa kondisi jalan sudah kembali normal.', color: '#22c55e', fg: '#ffffff', weight: 0.2, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>' },
-    MUTE_LOCAL: { key: 'MUTE_LOCAL', label: 'Senyap / Simulasi', btnName: 'Tombol Hitam', desc: 'Tekan singkat untuk mematikan suara buzzer; tahan 3 detik untuk mode simulasi.', color: '#1e293b', fg: '#ffffff', weight: 0, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>' }
+    HALANGAN: { key: 'HALANGAN', label: 'Insiden', btnName: 'Tombol Merah', desc: 'Kecelakaan atau hambatan jalan.', color: '#ef4444', fg: '#ffffff', weight: 1.0, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>' },
+    MACET: { key: 'MACET', label: 'Macet', btnName: 'Tombol Kuning', desc: 'Antrean kendaraan melambat.', color: '#f59e0b', fg: '#0f172a', weight: 0.85, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="6" width="18" height="10" rx="2"/><circle cx="7.5" cy="16.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/><path d="M5 6l2-3h10l2 3"/></svg>' },
+    GENANGAN: { key: 'GENANGAN', label: 'Genangan', btnName: 'Tombol Biru', desc: 'Genangan air atau banjir lokal.', color: '#3b82f6', fg: '#ffffff', weight: 0.9, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 15c2 0 3-1.5 5-1.5s3 1.5 5 1.5 3-1.5 5-1.5 3 1.5 5 1.5"/><path d="M12 3l3.2 4.5a4 4 0 1 1-6.4 0L12 3z"/></svg>' },
+    HUJAN: { key: 'HUJAN', label: 'Hujan', btnName: 'Tombol Putih', desc: 'Hujan (sensor LM393).', color: '#38bdf8', fg: '#0f172a', border: '#e2e8f0', weight: 0.65, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><path d="M8 19v2M12 17v4M16 19v2"/></svg>' },
+    CLEAR: { key: 'CLEAR', label: 'Aman', btnName: 'Tombol Hijau', desc: 'Jalan kembali normal.', color: '#22c55e', fg: '#ffffff', weight: 0.2, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>' },
+    MUTE_LOCAL: { key: 'MUTE_LOCAL', label: 'Mute / Simulasi', btnName: 'Tombol Hitam', desc: 'Tekan: mute. Tahan 3 dtk: simulasi.', color: '#1e293b', fg: '#ffffff', weight: 0, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>' }
   };
 
   const KECAMATAN_SBY = [
@@ -275,14 +275,14 @@
   }
 
   function nearestKecamatanLabel(center, zoom) {
-    if (zoom <= 12) return 'Kota Surabaya (Seluruh Peta)';
+    if (zoom <= 12) return 'Surabaya';
     let best = KECAMATAN_SBY[0], bestD2 = Infinity;
     for (const k of KECAMATAN_SBY) {
       const d2 = (center.lat - k.lat) ** 2 + (center.lng - k.lon) ** 2;
       if (d2 < bestD2) { bestD2 = d2; best = k; }
     }
     const wil = wilayahSurabaya(center.lat, center.lng);
-    return zoom >= 14 ? `Kec. ${best.name} (${wil})` : `${wil} & Sekitarnya`;
+    return zoom >= 14 ? `Kec. ${best.name}` : wil;
   }
 
   function updateViewportStats() {
@@ -300,8 +300,8 @@
     if (sumEl) {
       const onlineCount = state.devices.filter(d => d.online && (!isVirtualSim(d) || state.simRunning)).length;
       sumEl.textContent = zoomed
-        ? `${inView.length} di layar \u2022 ${state.hazards.length} total Surabaya \u2022 ${onlineCount} perangkat aktif`
-        : `${state.hazards.length} laporan aktif \u2022 ${onlineCount} perangkat aktif`;
+        ? `${inView.length} di layar \u00b7 ${state.hazards.length} total \u00b7 ${onlineCount} unit`
+        : `${state.hazards.length} laporan \u00b7 ${onlineCount} unit`;
     }
     const counts = { HALANGAN: 0, MACET: 0, GENANGAN: 0, HUJAN: 0 };
     for (const h of inView) {
@@ -316,7 +316,7 @@
     ].map(x => `<button type="button" class="vp-pill ${state.portalCatFilter === x.k ? 'is-selected' : ''}" data-filter-cat="${x.k}" aria-pressed="${state.portalCatFilter === x.k}"><strong style="color:${x.c};">${counts[x.k]}</strong><span>${x.lbl}</span></button>`).join('');
     const capEl = document.getElementById('vp-scope-caption');
     const rstEl = document.getElementById('portal-reset-filter-btn');
-    if (capEl) capEl.textContent = state.portalCatFilter === 'ALL' ? 'Area peta (klik kategori untuk filter):' : `Filter aktif: ${CATEGORY_META[state.portalCatFilter]?.label || state.portalCatFilter}`;
+    if (capEl) capEl.textContent = state.portalCatFilter === 'ALL' ? 'Filter kategori' : `Filter: ${CATEGORY_META[state.portalCatFilter]?.label || state.portalCatFilter}`;
     if (rstEl) rstEl.classList.toggle('hidden', state.portalCatFilter === 'ALL');
   }
 
@@ -539,41 +539,13 @@
   }
 
   const SCENARIO_INFO = {
-    s1_insiden_2dev: {
-      title: 'Tombol Merah (Insiden) — Alert 2 Perangkat Searah',
-      desc: 'Munculkan Insiden instan (0 dtk) pada rute terpilih, arahkan 2 ESP32 fisik (atau unit sim) searah mendekati titik. Dalam 4 dtk naik 50% → 100%.',
-      watch: 'Kedua unit searah muncul cincin merah ALERT & buzzer ESP32 menyala.'
-    },
-    s2_arah_filter: {
-      title: 'Uji Filter Arah (Searah vs Lawan Arah)',
-      desc: 'Unit #1 melaju searah menuju Insiden (dalam 400 m), sementara Unit #2 melaju lawan arah di ruas rute terpilih.',
-      watch: 'Unit #1 dapat ALERT (cincin merah); Unit #2 tetap AMAN (difilter arah).'
-    },
-    s3_macet_2zona: {
-      title: 'Tombol Kuning (Macet) — Peringatan Dini 2-Zona',
-      desc: 'Aktifkan radius 2-zona (400 m dekat / 650 m dini) dengan laporan Macet instan di rute terpilih.',
-      watch: 'Unit di jarak ~550 m menerima peringatan dini sebelum masuk radius 400 m.'
-    },
-    s4_genangan_hujan: {
-      title: 'Tombol Biru & Putih — Genangan + Hujan LM393',
-      desc: 'Munculkan Genangan & Hujan (sensor hujan aktif +0,5 bobot) secara instan pada rute terpilih.',
-      watch: 'Lihat verifikasi cepat 100% dan alert masuk ke perangkat yang mendekat.'
-    },
-    s5_aman_hijau: {
-      title: 'Tombol Hijau (Aman/Clear) — Penyelesaian Gangguan',
-      desc: 'Munculkan Insiden terverifikasi di depan ESP32 agar alert menyala dulu, lalu tekan Tombol Hijau di ESP32 atau tombol Selesai di tabel.',
-      watch: 'Gangguan tertutup dan status alert perangkat kembali AMAN.'
-    },
-    s6_offline_hitam: {
-      title: 'Tombol Hitam (Mute/SIM) & Uji LWT Perangkat Fisik',
-      desc: 'Mode murni perangkat fisik (0 sim) pada rute terpilih. Uji tekan singkat Tombol Hitam (Mute), tahan 3 dtk (SIM_MODE), atau putus Wi-Fi (LWT).',
-      watch: 'Hanya unit fisik ESP32 yang tampil tanpa data simulasi.'
-    },
-    s7_kota_surabaya: {
-      title: 'Skala Kota — Simulasi Multi-Unit',
-      desc: 'Jalankan unit simulasi + ESP32 fisik mengikuti semua rute aktif atau 1 rute pilihanmu.',
-      watch: 'Cek sebaran laporan per 5 wilayah di Peta Publik dan tab Statistik.'
-    }
+    s1_insiden_2dev: 'Insiden muncul di rute. 2 unit searah naik 50% \u2192 100% dan aktifkan alert.',
+    s2_arah_filter: 'Unit #1 searah terima alert. Unit #2 lawan arah tetap aman.',
+    s3_macet_2zona: 'Aktifkan radius 650 m dini dan 400 m dekat untuk laporan Macet.',
+    s4_genangan_hujan: 'Genangan dan sensor hujan LM393 langsung validasi 100%.',
+    s5_aman_hijau: 'Alert aktif dulu. Tekan tombol Hijau atau klik Selesai untuk tutup.',
+    s6_offline_hitam: 'Mode ESP32 fisik tanpa sim. Uji Mute, tahan 3 dtk (SIM), atau putus Wi-Fi.',
+    s7_kota_surabaya: 'Jalankan multi-unit di seluruh rute untuk uji sebaran wilayah.'
   };
 
   function updateScenarioGuide() {
@@ -582,14 +554,12 @@
     const rSel = document.getElementById('scenario-route-select');
     if (!el || !sel) return;
     const val = sel.value || 's1_insiden_2dev';
-    const info = SCENARIO_INFO[val] || SCENARIO_INFO.s1_insiden_2dev;
+    const desc = SCENARIO_INFO[val] || SCENARIO_INFO.s1_insiden_2dev;
     const rVal = rSel ? rSel.value : '__all__';
-    const rName = rVal === '__all__' ? 'Semua Rute / Rute Utama' : (rbSavedRoutes[rVal]?.name || rVal);
+    const rName = rVal === '__all__' ? 'Semua Rute' : (rbSavedRoutes[rVal]?.name || rVal);
     const physOnline = state.devices.filter(d => !isVirtualSim(d) && d.online).map(d => d.id);
-    const physHint = physOnline.length
-      ? `ESP32 fisik online (${physOnline.length}): ${physOnline.join(', ')} siap spawn otomatis.`
-      : 'Belum ada ESP32 fisik online (tetap berjalan dengan unit simulasi).';
-    el.innerHTML = `<span><strong>${escHtml(info.title)}</strong> (${escHtml(rName)}): ${escHtml(info.desc)}</span><span class="sg-note">Amati: ${escHtml(info.watch)} \u2022 ${escHtml(physHint)}</span>`;
+    const physHint = physOnline.length ? `ESP32 online: ${physOnline.join(', ')}` : 'ESP32 fisik: 0 (mode sim)';
+    el.innerHTML = `<span><strong>${escHtml(rName)}:</strong> ${escHtml(desc)}</span><span class="sg-note">${escHtml(physHint)}</span>`;
   }
 
   function populateScenarioSelectWithRoutes() {
@@ -674,11 +644,11 @@
         document.getElementById('rt-early-radius').value = c.alert.earlyRadiusM || 400;
         document.getElementById('rt-cone-deg').value = coneD;
         const leg = document.getElementById('admin-map-legend');
-        if (leg) leg.textContent = `Garis hijau = rute \u2022 Koridor warna = zona alert searah ${nearR} m (\u00b1${crossM} m) \u2022 Cincin merah = unit dapat alert`;
+        if (leg) leg.textContent = `Hijau: rute \u00b7 Koridor: zona ${nearR} m \u00b7 Cincin merah: alert`;
       }
       if (c.ttl) document.getElementById('rt-ttl-scale').value = c.ttl.scale || 0.05;
-      const modeTxt = (c.alert && c.alert.earlyRadiusM > c.alert.nearRadiusM) ? `2-Zona (${c.alert.nearRadiusM}m / ${c.alert.earlyRadiusM}m)` : `1-Zona (${(c.alert && c.alert.nearRadiusM) || 400}m)`;
-      document.getElementById('rt-status-hint').textContent = `Aktif: ${modeTxt} \u2022 TTL ${(c.ttl && c.ttl.scale) || 0.05}x`;
+      const modeTxt = (c.alert && c.alert.earlyRadiusM > c.alert.nearRadiusM) ? `2-Zona (${c.alert.nearRadiusM}/${c.alert.earlyRadiusM} m)` : `1-Zona (${(c.alert && c.alert.nearRadiusM) || 400} m)`;
+      document.getElementById('rt-status-hint').textContent = `${modeTxt} \u00b7 TTL ${(c.ttl && c.ttl.scale) || 0.05}x`;
       if (state.activeView === 'admin') renderMarkersOnLayer(adminMarkersLayer, false);
     } catch {}
   }
@@ -738,7 +708,7 @@
     state.activeTracks = [];
     state.hazards = state.hazards.filter(h => !h.sim && !String(h.reporter_id || '').startsWith('sim-'));
     renderAdminTracks();
-    showScenarioFeedback('Simulator dihentikan. Laporan simulasi dibersihkan, perangkat fisik tetap aktif.');
+    showScenarioFeedback('Simulator berhenti. Unit fisik tetap aktif.');
     btn.disabled = false;
     updateSimulatorUI();
     renderAll();
@@ -809,7 +779,7 @@
     }));
     if (cnt) cnt.textContent = combined.length;
     el.innerHTML = combined.length === 0
-      ? '<div class="incident-card"><p class="inc-address">Belum ada riwayat laporan tercatat.</p></div>'
+      ? '<div class="incident-card"><p class="inc-address">Belum ada riwayat.</p></div>'
       : combined.slice(0, 15).map(it => {
           const m = CATEGORY_META[normalizeCategory(it.category)];
           const stLabel = statusLabelId(it.status);
@@ -843,11 +813,11 @@
     if (hazSig !== lastHazListSig) {
       lastHazListSig = hazSig;
       const emptyMsg = state.portalCatFilter === 'ALL'
-        ? 'Tidak ada laporan gangguan aktif saat ini.'
-        : `Tidak ada laporan ${CATEGORY_META[state.portalCatFilter]?.label || state.portalCatFilter} aktif saat ini.`;
+        ? 'Belum ada laporan aktif.'
+        : `Belum ada laporan ${CATEGORY_META[state.portalCatFilter]?.label || state.portalCatFilter}.`;
       incEl.innerHTML = filteredHaz.length === 0 ? `<div class="incident-card"><p class="inc-address">${emptyMsg}</p></div>` : filteredHaz.map((h, idx) => {
         const m = CATEGORY_META[normalizeCategory(h.type)], t = computeTrustLevel(h), addr = resolveDetailedAddress(h.lat, h.lon), rep = h.reporter_id || h.last_reporter || 'Perangkat', hKey = h.hid || `${idx}_${h.lat}_${h.lon}`;
-        const statusTxt = t.pct === 100 ? `Terverifikasi (${t.reporters} pelapor)` : `Menunggu Verifikasi (${t.reporters} pelapor)`;
+        const statusTxt = t.pct === 100 ? `Valid (${t.reporters} pelapor)` : `Menunggu (${t.reporters} pelapor)`;
         return `<article class="incident-card" data-hkey="${hKey}" data-lat="${h.lat}" data-lon="${h.lon}"><div class="inc-top"><span class="inc-badge"><span class="cat-icon-chip" style="background:${m.color};color:${m.fg};">${m.svg}</span><span>${m.label.toUpperCase()}</span></span><span class="inc-time">${formatRelativeTime(h.updated_at || h.created_at)}</span></div><div class="inc-address">${addr}</div><div class="inc-coords">Sumber: ${formatPublicSource(rep)}</div><div class="trust-box"><div class="trust-row"><span>${statusTxt}</span><span class="${t.pct === 100 ? 'trust-pct-100' : 'trust-pct-50'}">${t.pct}%</span></div><div class="trust-bar-bg"><div class="trust-bar-fill ${t.pct === 100 ? 'trust-fill-100' : 'trust-fill-50'}"></div></div></div></article>`;
       }).join('');
     }
@@ -874,7 +844,7 @@
     const isVerified = rp.routeAware !== false;
     state.routeAware = isVerified;
     const tierBtn = document.getElementById('admin-tier-toggle-btn');
-    if (tierBtn) tierBtn.textContent = isVerified ? 'Tier: Terverifikasi (8-LED Rute)' : 'Tier: Reguler (Alert Simpel)';
+    if (tierBtn) tierBtn.textContent = isVerified ? 'Terverifikasi (8-LED)' : 'Reguler (Simpel)';
     if (lbl) lbl.textContent = `${rp.routeName} (${rp.totalKm} km)`;
 
     const colorMap = {
@@ -898,7 +868,7 @@
           note.textContent = `ALERT ${al.dist} m \u2022 ${catLbl} (Mode Reguler)`;
           note.className = 'led-status-note is-alert';
         } else {
-          note.textContent = 'Mode Reguler: pelaporan 6 tombol + alert simpel 400 m (tanpa peta segmen rute favorit).';
+          note.textContent = 'Mode Reguler: alert lokal 400 m.';
           note.className = 'led-status-note';
         }
       }
@@ -926,10 +896,10 @@
         note.textContent = `ALERT ${al.dist} m \u2022 ${catLbl} \u2022 ${turnLbl}`;
         note.className = 'led-status-note is-alert';
       } else if (hazardsAhead.length) {
-        note.textContent = `${rp.devSeg ? `Posisi Seg ${rp.devSeg}/8 \u2022 ` : ''}Gangguan di ${hazardsAhead.join(', ')} (pertimbangkan rute alternatif)`;
+        note.textContent = `${rp.devSeg ? `Seg ${rp.devSeg}/8 \u00b7 ` : ''}Gangguan: ${hazardsAhead.join(', ')}`;
         note.className = 'led-status-note';
       } else {
-        note.textContent = `${rp.devSeg ? `Posisi Seg ${rp.devSeg}/8 \u2022 ` : ''}Sepanjang rute terpantau lancar`;
+        note.textContent = `${rp.devSeg ? `Seg ${rp.devSeg}/8 \u00b7 ` : ''}Rute lancar`;
         note.className = 'led-status-note';
       }
     }
@@ -1280,6 +1250,7 @@
   }
 
   function showView(v) {
+    closeHelpPopovers();
     isMapDragging = false; pendingRenderAfterDrag = false;
     ['landing-view','portal-view','admin-view'].forEach(id => document.getElementById(id).classList.add('hidden'));
     if (v === 'portal') {
@@ -1342,7 +1313,8 @@
           ];
           lastAdminTableSig = '';
           renderAll();
-          showScenarioFeedback(`Laporan uji ${CATEGORY_META[cat]?.label || cat} ditambahkan di peta.`);
+          syncDropModePill(true);
+          showScenarioFeedback(`Laporan ${CATEGORY_META[cat]?.label || cat} terpasang.`);
           const res = await fetch('/api/admin/hazards/inject', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1363,6 +1335,7 @@
       document.getElementById('landing-view').classList.remove('hidden');
       syncHeroVideoPlayback();
     }
+    syncAllActiveJitTips();
     renderAll();
   }
 
@@ -1524,6 +1497,7 @@
       applyMinimalistBaseTiles(rbMap, rbBaseLayers);
       rbLayer = L.layerGroup().addTo(rbMap);
       rbMap.on('click', (e) => {
+        dismissJitTip('admin_routes');
         rbAnchors.push([Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6))]);
         rebuildRouteGeometry();
       });
@@ -1533,12 +1507,14 @@
   }
 
   function switchAdminTab(t) {
+    closeHelpPopovers();
     ['live','stats','history','routes'].forEach(k => document.getElementById(`admin-panel-${k}`).classList.toggle('hidden', k !== t));
     document.querySelectorAll('.admin-tab-btn').forEach(x => x.classList.toggle('active', x.dataset.adminTab === t));
     if (t === 'live' && adminMap) setTimeout(() => { adminMap.invalidateSize(); renderAdminTracks(); }, 60);
     if (t === 'stats') loadInfluxStats(state.statsRange);
     if (t === 'history') loadInfluxHistory();
     if (t === 'routes') initRouteBuilderMap();
+    syncAllActiveJitTips();
   }
 
   async function runSavedRouteById(rid, customCount) {
@@ -1604,9 +1580,13 @@
 
   function applyTheme(t) {
     state.theme = t; localStorage.setItem('kelana_theme', t); document.documentElement.setAttribute('data-theme', t);
-    const icon = t === 'dark' ? SUN_SVG : MOON_SVG, lbl = t === 'dark' ? 'Terang' : 'Gelap';
-    document.getElementById('theme-icon').innerHTML = icon; document.getElementById('theme-label').textContent = lbl;
-    document.getElementById('admin-theme-icon').innerHTML = icon; document.getElementById('admin-theme-label').textContent = lbl;
+    const icon = t === 'dark' ? SUN_SVG : MOON_SVG, tip = t === 'dark' ? 'Mode Terang' : 'Mode Gelap';
+    document.getElementById('theme-icon').innerHTML = icon;
+    document.getElementById('admin-theme-icon').innerHTML = icon;
+    ['theme-toggle-btn', 'admin-theme-toggle-btn'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) { b.title = tip; b.setAttribute('aria-label', tip); }
+    });
     if (publicMap) { applyMinimalistBaseTiles(publicMap, publicBaseLayers); publicMap.invalidateSize(false); }
     if (adminMap) { applyMinimalistBaseTiles(adminMap, adminBaseLayers); adminMap.invalidateSize(false); }
     if (rbMap) { applyMinimalistBaseTiles(rbMap, rbBaseLayers); rbMap.invalidateSize(false); }
@@ -1759,11 +1739,11 @@
     const mapEl = document.getElementById('admin-map');
     if (btn) {
       btn.classList.toggle('is-active', state.dropHazardMode);
-      btn.textContent = state.dropHazardMode ? 'Selesai Taruh' : '+ Taruh Laporan';
+      btn.textContent = state.dropHazardMode ? 'Selesai' : '+ Lapor';
     }
     if (sel) sel.classList.toggle('hidden', !state.dropHazardMode);
     if (mapEl) mapEl.classList.toggle('is-dropping', state.dropHazardMode);
-    if (state.dropHazardMode) showScenarioFeedback('Klik titik mana saja di rute peta (mis. ruas jalur luar) untuk menaruh laporan uji.');
+    syncDropModePill(false);
   });
   document.getElementById('admin-tier-toggle-btn')?.addEventListener('click', async () => {
     const nextAware = !state.routeAware;
@@ -1817,6 +1797,7 @@
   document.getElementById('viewport-mini-stats')?.addEventListener('click', (e) => {
     const pill = e.target.closest('[data-filter-cat]');
     if (!pill) return;
+    dismissJitTip('portal_filter');
     const cat = pill.dataset.filterCat;
     state.portalCatFilter = state.portalCatFilter === cat ? 'ALL' : cat;
     lastHazListSig = '';
@@ -1871,6 +1852,100 @@
   document.getElementById('theme-toggle-btn').addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
   document.getElementById('admin-theme-toggle-btn').addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
   document.getElementById('recenter-map-btn').addEventListener('click', () => publicMap && publicMap.flyTo(SURABAYA_CENTER, CITY_ZOOM, { duration: 0.65 }));
+
+  const JIT_STORAGE_KEY = 'kelana_jit_seen_v1';
+  let jitSeen = {};
+  try { jitSeen = JSON.parse(localStorage.getItem(JIT_STORAGE_KEY) || '{}') || {}; } catch { jitSeen = {}; }
+
+  function saveJitSeen() {
+    try { localStorage.setItem(JIT_STORAGE_KEY, JSON.stringify(jitSeen)); } catch {}
+  }
+  function syncJitTip(id) {
+    const el = document.querySelector(`[data-jit-id="${id}"]`);
+    if (el) el.classList.toggle('hidden', Boolean(jitSeen[id]));
+  }
+  function dismissJitTip(id) {
+    if (!id || jitSeen[id]) return;
+    jitSeen[id] = 1;
+    saveJitSeen();
+    syncJitTip(id);
+  }
+  function syncAllActiveJitTips() {
+    syncJitTip('portal_filter');
+    syncJitTip('admin_live');
+    syncJitTip('admin_routes');
+  }
+  function syncDropModePill(droppedOnce) {
+    const pill = document.getElementById('jit-admin-drop');
+    const txt = document.getElementById('jit-admin-drop-text');
+    if (!pill) return;
+    pill.classList.toggle('hidden', !state.dropHazardMode);
+    if (txt && state.dropHazardMode) {
+      txt.textContent = droppedOnce
+        ? 'Terpasang. Klik titik lain atau klik Selesai.'
+        : 'Klik titik pada rute untuk pasang laporan.';
+    }
+  }
+  function closeHelpPopovers() {
+    [['portal-help-btn', 'portal-help-popover'], ['admin-help-btn', 'admin-help-popover']].forEach(([bId, pId]) => {
+      document.getElementById(pId)?.classList.add('hidden');
+      document.getElementById(bId)?.setAttribute('aria-expanded', 'false');
+    });
+  }
+  function toggleHelpPopover(btnId, popId) {
+    const btn = document.getElementById(btnId);
+    const pop = document.getElementById(popId);
+    if (!btn || !pop) return;
+    const willOpen = pop.classList.contains('hidden');
+    closeHelpPopovers();
+    if (willOpen) {
+      const topPx = Math.max(64, Math.round(btn.getBoundingClientRect().bottom + 8));
+      pop.style.top = `${topPx}px`;
+      pop.classList.remove('hidden');
+      btn.setAttribute('aria-expanded', 'true');
+    }
+  }
+
+  document.getElementById('portal-help-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleHelpPopover('portal-help-btn', 'portal-help-popover');
+  });
+  document.getElementById('admin-help-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleHelpPopover('admin-help-btn', 'admin-help-popover');
+  });
+  document.getElementById('led-help-btn')?.addEventListener('click', () => {
+    const panel = document.getElementById('led-help-panel');
+    const btn = document.getElementById('led-help-btn');
+    if (!panel || !btn) return;
+    const isHidden = panel.classList.toggle('hidden');
+    btn.setAttribute('aria-expanded', String(!isHidden));
+  });
+  document.querySelectorAll('[data-jit-dismiss]').forEach(btn => {
+    btn.addEventListener('click', () => dismissJitTip(btn.dataset.jitDismiss));
+  });
+  document.querySelectorAll('[data-close-popover]').forEach(btn => {
+    btn.addEventListener('click', closeHelpPopovers);
+  });
+  document.querySelectorAll('[data-jit-reset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      jitSeen = {};
+      try { localStorage.removeItem(JIT_STORAGE_KEY); } catch {}
+      closeHelpPopovers();
+      syncAllActiveJitTips();
+    });
+  });
+  document.getElementById('portal-incident-list')?.addEventListener('click', (e) => {
+    if (e.target.closest('.incident-card')) dismissJitTip('portal_filter');
+  });
+  document.getElementById('run-scenario-btn')?.addEventListener('click', () => dismissJitTip('admin_live'));
+  document.getElementById('rb-import-btn')?.addEventListener('click', () => dismissJitTip('admin_routes'));
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.help-popover') && !e.target.closest('.btn-help-pill')) closeHelpPopovers();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeHelpPopovers();
+  });
 
   applyTheme(state.theme);
   initBeamsBackground();
