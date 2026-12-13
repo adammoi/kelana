@@ -9,7 +9,7 @@
     GENANGAN: { key: 'GENANGAN', label: 'Genangan', btnName: 'Tombol Biru', desc: 'Genangan air atau banjir lokal.', color: '#3b82f6', fg: '#ffffff', weight: 0.9, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 15c2 0 3-1.5 5-1.5s3 1.5 5 1.5 3-1.5 5-1.5 3 1.5 5 1.5"/><path d="M12 3l3.2 4.5a4 4 0 1 1-6.4 0L12 3z"/></svg>' },
     HUJAN: { key: 'HUJAN', label: 'Hujan', btnName: 'Tombol Putih', desc: 'Hujan (sensor LM393).', color: '#38bdf8', fg: '#0f172a', border: '#e2e8f0', weight: 0.65, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><path d="M8 19v2M12 17v4M16 19v2"/></svg>' },
     CLEAR: { key: 'CLEAR', label: 'Aman', btnName: 'Tombol Hijau', desc: 'Jalan kembali normal.', color: '#22c55e', fg: '#ffffff', weight: 0.2, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><polyline points="9 12 11 14 15 10"/></svg>' },
-    MUTE_LOCAL: { key: 'MUTE_LOCAL', label: 'Mute / Simulasi', btnName: 'Tombol Hitam', desc: 'Tekan: mute. Tahan 3 dtk: simulasi.', color: '#1e293b', fg: '#ffffff', weight: 0, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>' }
+    MUTE_LOCAL: { key: 'MUTE_LOCAL', label: 'Mute / Standby / Sim', btnName: 'Tombol Hitam', desc: '1x: mute · 2x: standby · Tahan 3 dtk: sim.', color: '#1e293b', fg: '#ffffff', weight: 0, svg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>' }
   };
 
   const KECAMATAN_SBY = [
@@ -545,7 +545,7 @@
     s3_macet_2zona: 'Aktifkan radius 650 m dini dan 400 m dekat untuk laporan Macet.',
     s4_genangan_hujan: 'Genangan dan sensor hujan LM393 langsung validasi 100%.',
     s5_aman_hijau: 'Alert aktif dulu. Tekan tombol Hijau atau klik Selesai untuk tutup.',
-    s6_offline_hitam: 'Mode ESP32 fisik tanpa sim. Uji Mute, tahan 3 dtk (SIM), atau putus Wi-Fi.',
+    s6_offline_hitam: 'Mode ESP32 fisik tanpa sim. Uji 1x Mute, 2x Standby (OFF/ON), tahan 3 dtk (SIM), atau putus Wi-Fi.',
     s7_kota_surabaya: 'Jalankan multi-unit di seluruh rute untuk uji sebaran wilayah.'
   };
 

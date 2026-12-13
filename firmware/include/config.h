@@ -19,7 +19,8 @@
 
 // ---------- Buttons ----------
 #define BUTTON_DEBOUNCE_MS 30
-#define BUTTON_LONG_PRESS_MS 3000  // 3s hold on SW6 Black (MODE) toggles SIM_MODE
+#define BUTTON_DOUBLE_CLICK_MS 380  // 2x quick click on SW6 Black toggles Soft Standby (OFF/ON)
+#define BUTTON_LONG_PRESS_MS 3000   // 3s hold on SW6 Black (MODE) toggles SIM_MODE
 
 // ---------- Offline queue ----------
 #define QUEUE_MAX 50
@@ -38,7 +39,7 @@
 #define ALERT_NEAR_RADIUS_M 400
 #define ALERT_HID_MEMORY 8
 #define WS2812_NUM_LEDS 8        // Number of pixels on WS2812 stick
-#define WS2812_BRIGHTNESS 80     // Software brightness cap (0-255, ~31% safe for power bank)
+#define WS2812_BRIGHTNESS 40     // Software brightness cap (0-255, ~16% nyaman di mata & hemat daya)
 
 // ---------- Network ----------
 #define WIFI_SLEEP_DISABLED true   // keep Wi-Fi awake for instant button & alert latency
@@ -64,7 +65,7 @@
 #define PIN_BTN_GENANGAN 25  // SW3 (Blue)
 #define PIN_BTN_HUJAN 26     // SW4 (White)
 #define PIN_BTN_CLEAR 27     // SW5 (Green) — UX label: AMAN (CLEAR)
-#define PIN_BTN_MODE 14      // SW6 (Black: short press = mute buzzer, 3s hold = SIM_MODE)
+#define PIN_BTN_MODE 14      // SW6 (Black: 1x = mute, 2x = Soft Standby OFF/ON, 3s hold = SIM_MODE)
 #define PIN_RAIN_AO 34  // ADC1 only (ADC2 conflicts with Wi-Fi)
 #define PIN_WS2812_DATA 18  // Data IN LED stick WS2812
 #define PIN_BUZZER 13

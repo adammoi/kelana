@@ -137,6 +137,7 @@ void taskUi(void* param) {
   uint8_t ovR = 0, ovG = 0, ovB = 0;
   bool buzzerMuted = false;
   bool wasAlertMode = false;
+  bool standbyLedOff = false;
   uint32_t nextAlertBeepMs = 0;
 
   for (;;) {
@@ -185,8 +186,40 @@ void taskUi(void* param) {
           overrideUntilMs = nowMs + 450;
           buzzer.start(ev.arg ? 2 : 1, 55, 60, nowMs);
           break;
+        case UiEventKind::STANDBY_TOGGLED:
+          buzzer.stop();
+          standbyLedOff = false;
+          if (ev.arg) {
+            ovR = 180; ovG = 40; ovB = 0;   // Warm amber-red flash = going OFF
+            overrideUntilMs = nowMs + 220;
+            buzzer.start(1, 90, 40, nowMs);
+          } else {
+            ovR = 0; ovG = 220; ovB = 120;  // Green-cyan flash = waking ON
+            overrideUntilMs = nowMs + 300;
+            buzzer.start(2, 45, 45, nowMs);
+          }
+          break;
       }
     }
+
+    // Soft Standby: finish brief shutdown beep/flash, then keep LEDs & buzzer 100% OFF
+    if (gApp.isStandby()) {
+      wasAlertMode = false;
+      buzzer.update(nowMs);
+      if (static_cast<int32_t>(nowMs - overrideUntilMs) < 0) {
+        fillStrip(ovR, ovG, ovB);
+        vTaskDelay(pdMS_TO_TICKS(20));
+      } else {
+        if (!buzzer.isIdle()) buzzer.stop();
+        if (!standbyLedOff) {
+          fillStrip(0, 0, 0);
+          standbyLedOff = true;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+      }
+      continue;
+    }
+    standbyLedOff = false;
 
     const bool alertFresh = (al.receivedMs != 0) && ((nowMs - al.receivedMs) <= ALERT_STALE_MS);
     const kelana::LedMode mode =

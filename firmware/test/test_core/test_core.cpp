@@ -95,6 +95,35 @@ void test_sim_track_moves_north() {
   TEST_ASSERT_FLOAT_WITHIN(0.5f, SIM_DEFAULT_SPEED_KMH, spd);
 }
 
+void test_button_double_click_and_hold() {
+  ButtonDebouncer deb;
+  deb.init(true);
+  // Single click: press at t=100, release at t=200 -> fires SHORT_RELEASE after doubleClickMs=380
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(false, 100, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(false, 135, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(true, 200, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(true, 235, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(true, 550, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::SHORT_RELEASE, deb.update(true, 620, true, 30, 3000, 380));
+
+  // Double click within 380ms -> fires DOUBLE_CLICK on 2nd release
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(false, 1000, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(false, 1035, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(true, 1100, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(true, 1135, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(false, 1200, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(false, 1235, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(true, 1300, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::DOUBLE_CLICK, deb.update(true, 1335, true, 30, 3000, 380));
+
+  // Long hold (3000ms) -> fires LONG_HOLD without SHORT_RELEASE on release
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(false, 2000, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(false, 2035, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::LONG_HOLD, deb.update(false, 5040, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(true, 5100, true, 30, 3000, 380));
+  TEST_ASSERT_EQUAL(ButtonDebouncer::Event::NONE, deb.update(true, 5600, true, 30, 3000, 380));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_heading_validity_and_expiry);
@@ -103,5 +132,6 @@ int main() {
   RUN_TEST(test_hid_memory_once_and_mute);
   RUN_TEST(test_rain_hold_and_led_modes);
   RUN_TEST(test_sim_track_moves_north);
+  RUN_TEST(test_button_double_click_and_hold);
   return UNITY_END();
 }

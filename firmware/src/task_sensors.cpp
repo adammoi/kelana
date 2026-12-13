@@ -76,6 +76,7 @@ void printHelp() {
       "  track <name>             Load built-in track (merr_utara|merr_selatan|its_kertajaya)\n"
       "  report <TYPE>            Send report (HALANGAN|INSIDEN|MACET|GENANGAN|HUJAN|CLEAR)\n"
       "  rain                     Print live LM393 rain sensor ADC reading\n"
+      "  standby on|off           Toggle Soft Standby (LED/Wi-Fi OFF)\n"
       "  test pdr <N>             Send N sequential TEST packets for PDR check\n"
       "  test rtt <N>             Send N TEST packets and log RTT from server ack\n"
       "--------------------------------\n");
@@ -85,7 +86,8 @@ void printStatus(const PosSnapshot& p) {
   const NetSnapshot n = gApp.readNet();
   const AlertSnapshot a = gApp.readAlert();
   gApp.logPrintf("\n--- KELANA STATUS ---\n");
-  gApp.logPrintf("  ID: %s | FW: %s | Heap: %u B\n", n.deviceId, KELANA_FW_VERSION, ESP.getFreeHeap());
+  gApp.logPrintf("  ID: %s | FW: %s | Standby: %s | Heap: %u B\n", n.deviceId, KELANA_FW_VERSION,
+                 gApp.isStandby() ? "ON" : "OFF", ESP.getFreeHeap());
   gApp.logPrintf("  WiFi: %s (%s, RSSI=%ld dBm) | NTP: %s\n",
                  n.wifiConnected ? "OK" : "DOWN", n.ssid, static_cast<long>(n.rssi),
                  n.ntpSynced ? "SYNC" : "NO");
@@ -143,6 +145,12 @@ void handleCliLine(char* line, const PosSnapshot& pos, uint32_t nowMs) {
   } else if (kelana::iequals(tok[0], "rain")) {
     gApp.logPrintf("[RAIN] ADC=%d spread=%d confirmed=%s (thresh=%d)\n",
                    pos.rainAdc, pos.rainSpread, pos.rain ? "true" : "false", RAIN_ADC_THRESHOLD);
+  } else if (kelana::iequals(tok[0], "standby") && argc >= 2) {
+    const bool on = kelana::iequals(tok[1], "on");
+    gApp.setStandby(on);
+    if (on) gApp.writeAlert(AlertSnapshot{});
+    gApp.emitUi(UiEventKind::STANDBY_TOGGLED, on ? 1 : 0);
+    gApp.logPrintf("[PWR] Soft Standby %s\n", on ? "ON (OFF)" : "OFF (WAKE)");
   } else if (kelana::iequals(tok[0], "wifi") && argc >= 2) {
     NetCmd cmd{};
     cmd.kind = NetCmdKind::SET_WIFI;
@@ -367,14 +375,26 @@ void taskSensors(void* param) {
     }
 
     // 6. Poll 6 physical buttons
+    const bool inStandby = gApp.isStandby();
     for (int i = 0; i < 6; ++i) {
       const bool rawHigh = (digitalRead(gButtons[i].pin) == HIGH);
-      const auto ev = gButtons[i].deb.update(rawHigh, nowMs, gButtons[i].isModeBtn);
+      const auto ev = gButtons[i].deb.update(
+          rawHigh, nowMs, gButtons[i].isModeBtn, BUTTON_DEBOUNCE_MS, BUTTON_LONG_PRESS_MS,
+          gButtons[i].isModeBtn ? BUTTON_DOUBLE_CLICK_MS : 0);
 
       if (gButtons[i].isModeBtn) {
-        if (ev == kelana::ButtonDebouncer::Event::SHORT_RELEASE) {
+        if (ev == kelana::ButtonDebouncer::Event::DOUBLE_CLICK) {
+          const bool nextStandby = !gApp.isStandby();
+          gApp.setStandby(nextStandby);
+          if (nextStandby) {
+            gApp.writeAlert(AlertSnapshot{});
+          }
+          gApp.emitUi(UiEventKind::STANDBY_TOGGLED, nextStandby ? 1 : 0);
+          gApp.logPrintf("[BTN] SW6 2x -> Soft Standby %s\n",
+                         nextStandby ? "ON (LED & Wi-Fi OFF)" : "OFF (WAKE)");
+        } else if (!inStandby && ev == kelana::ButtonDebouncer::Event::SHORT_RELEASE) {
           gApp.emitUi(UiEventKind::MUTE_CURRENT);
-        } else if (ev == kelana::ButtonDebouncer::Event::LONG_HOLD) {
+        } else if (!inStandby && ev == kelana::ButtonDebouncer::Event::LONG_HOLD) {
           gSimEnabled = !gSimEnabled;
           gSim.setPaused(false);
           gSim.setAutoStop(true);  // built-in track pauses briefly every 350m for button tests
@@ -382,7 +402,7 @@ void taskSensors(void* param) {
           gApp.logPrintf("[BTN] SW6 hold -> SIM_MODE %s (track=%s)\n",
                          gSimEnabled ? "ON" : "OFF", gSim.name());
         }
-      } else if (ev == kelana::ButtonDebouncer::Event::PRESSED) {
+      } else if (!inStandby && ev == kelana::ButtonDebouncer::Event::PRESSED) {
         kelana::ReportItem item{};
         item.type = gButtons[i].type;
         item.lat = snap.lat;

@@ -59,6 +59,7 @@ enum class UiEventKind : uint8_t {
   MUTE_CURRENT = 3,
   SIM_TOGGLED = 4,
   QUEUE_DROPPED = 5,
+  STANDBY_TOGGLED = 6,
 };
 
 struct UiEvent {
@@ -118,6 +119,7 @@ struct AppContext {
   PosSnapshot pos{};
   AlertSnapshot alert{};
   NetSnapshot net{};
+  volatile bool standby = false;
 
   void init() {
     stateMutex = xSemaphoreCreateMutex();
@@ -189,6 +191,9 @@ struct AppContext {
       xSemaphoreGive(stateMutex);
     }
   }
+
+  bool isStandby() const { return standby; }
+  void setStandby(bool on) { standby = on; }
 
   void emitUi(UiEventKind kind, uint8_t arg = 0) {
     UiEvent ev{kind, arg};

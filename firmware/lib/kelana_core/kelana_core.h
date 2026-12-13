@@ -90,25 +90,30 @@ inline float normalizeDeg(float deg) {
 
 // ---------- Debouncer (active-low INPUT_PULLUP) ----------
 struct ButtonDebouncer {
-  enum class Event : uint8_t { NONE, PRESSED, SHORT_RELEASE, LONG_HOLD };
+  enum class Event : uint8_t { NONE, PRESSED, SHORT_RELEASE, DOUBLE_CLICK, LONG_HOLD };
 
   bool lastRaw = true;
   bool stable = true;
   uint32_t lastEdgeMs = 0;
   uint32_t pressStartMs = 0;
   bool longFired = false;
+  bool pendingSingle = false;
+  uint32_t lastReleaseMs = 0;
 
   void init(bool rawHigh) {
     lastRaw = stable = rawHigh;
-    lastEdgeMs = pressStartMs = 0;
+    lastEdgeMs = pressStartMs = lastReleaseMs = 0;
     longFired = false;
+    pendingSingle = false;
   }
 
   // emitOnRelease=false: fires PRESSED immediately upon debounced down-edge (fast hazard buttons).
-  // emitOnRelease=true:  fires LONG_HOLD at longMs, or SHORT_RELEASE upon release (SW6 mute/sim).
+  // emitOnRelease=true:  fires LONG_HOLD at longMs, DOUBLE_CLICK on 2nd short release within
+  //                      doubleClickMs (when > 0), or SHORT_RELEASE otherwise (SW6).
   Event update(bool rawHigh, uint32_t nowMs, bool emitOnRelease = false,
                uint32_t debounceMs = BUTTON_DEBOUNCE_MS,
-               uint32_t longMs = BUTTON_LONG_PRESS_MS) {
+               uint32_t longMs = BUTTON_LONG_PRESS_MS,
+               uint32_t doubleClickMs = 0) {
     if (rawHigh != lastRaw) {
       lastRaw = rawHigh;
       lastEdgeMs = nowMs;
@@ -120,12 +125,29 @@ struct ButtonDebouncer {
         longFired = false;
         if (!emitOnRelease) return Event::PRESSED;
       } else {
-        if (emitOnRelease && !longFired) return Event::SHORT_RELEASE;
+        if (emitOnRelease && !longFired) {
+          if (doubleClickMs > 0) {
+            if (pendingSingle && (nowMs - lastReleaseMs) <= doubleClickMs) {
+              pendingSingle = false;
+              return Event::DOUBLE_CLICK;
+            }
+            pendingSingle = true;
+            lastReleaseMs = nowMs;
+            return Event::NONE;
+          }
+          return Event::SHORT_RELEASE;
+        }
       }
     }
     if (!stable && emitOnRelease && !longFired && (nowMs - pressStartMs) >= longMs) {
       longFired = true;
+      pendingSingle = false;
       return Event::LONG_HOLD;
+    }
+    if (emitOnRelease && doubleClickMs > 0 && pendingSingle && stable &&
+        (nowMs - lastReleaseMs) > doubleClickMs) {
+      pendingSingle = false;
+      return Event::SHORT_RELEASE;
     }
     return Event::NONE;
   }

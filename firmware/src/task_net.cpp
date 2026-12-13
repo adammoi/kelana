@@ -397,12 +397,63 @@ void taskNet(void* param) {
   gApp.logPrintf("[NET] To change without reflashing: wifi <ssid> <pass> | mqtt <ip> [port]\n");
 
   bool ntpStarted = false;
+  bool wasStandby = false;
   uint32_t lastPosMs = 0;
   uint32_t lastStatusMs = 0;
   uint32_t lastSnapMs = 0;
 
   for (;;) {
     const uint32_t nowMs = millis();
+    const bool inStandby = gApp.isStandby();
+
+    // Soft Standby power management: clean MQTT offline + Wi-Fi radio off
+    if (inStandby) {
+      if (!wasStandby) {
+        wasStandby = true;
+        if (gMqtt.connected()) {
+          gMqtt.publish(sTopicStatus, 1, true, sLwtPayload);
+          for (int k = 0; k < 5; ++k) {
+            gMqtt.loop();
+            vTaskDelay(pdMS_TO_TICKS(20));
+          }
+          gMqtt.disconnect(false);
+          gMqtt.loop();
+        }
+        WiFi.disconnect(true);
+        WiFi.mode(WIFI_OFF);
+        gInFlightPktId = 0;
+        gApp.logPrintf("[NET] Soft Standby ON: MQTT offline, Wi-Fi radio OFF\n");
+
+        NetSnapshot ns{};
+        ns.wifiConnected = false;
+        ns.mqttConnected = false;
+        ns.ntpSynced = false;
+        ns.rssi = 0;
+        ns.queued = static_cast<uint32_t>(gOfflineQ.size());
+        ns.dropped = gOfflineQ.dropped();
+        strncpy(ns.deviceId, sDeviceId, sizeof(ns.deviceId) - 1);
+        strncpy(ns.ssid, sWifiSsid, sizeof(ns.ssid) - 1);
+        strncpy(ns.mqttHost, sMqttHost, sizeof(ns.mqttHost) - 1);
+        ns.mqttPort = sMqttPort;
+        gApp.writeNet(ns);
+      }
+      vTaskDelay(pdMS_TO_TICKS(100));
+      continue;
+    } else if (wasStandby) {
+      wasStandby = false;
+      WiFi.mode(WIFI_STA);
+      WiFi.setAutoReconnect(false);
+      if (WIFI_SLEEP_DISABLED) {
+        WiFi.setSleep(false);
+      }
+      ntpStarted = false;
+      gWifiBackoffMs = RECONNECT_BACKOFF_MIN_MS;
+      gNextWifiAttemptMs = nowMs;
+      gMqttBackoffMs = RECONNECT_BACKOFF_MIN_MS;
+      gNextMqttAttemptMs = nowMs;
+      gApp.logPrintf("[NET] Soft Standby OFF: Wi-Fi STA enabled, reconnecting...\n");
+    }
+
     const PosSnapshot pos = gApp.readPos();
 
     // 1. Handle CLI network commands (Wi-Fi/MQTT reconfig, PDR/RTT tests)
