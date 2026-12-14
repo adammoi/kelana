@@ -455,7 +455,7 @@ function handleReport(devId, obj, source = 'device', skipEval = false, skipHisto
 
   if (type === 'CLEAR') {
     let cleared = 0;
-    const neededClearVotes = isVirtualSim ? runtimeConfig.aggregation.clearVotes : 1;
+    let voted = 0;
     const activeAlertHid = devices.get(devId)?.last_alert?.hid || '';
     const clearRad = Math.max(runtimeConfig.aggregation.clearRadiusM || 450, runtimeConfig.alert.nearRadiusM || 400);
     for (const h of hazards.values()) {
@@ -463,7 +463,10 @@ function handleReport(devId, obj, source = 'device', skipEval = false, skipHisto
       const matchActive = activeAlertHid && h.hid === activeAlertHid;
       const inRange = haversineM(lat, lon, h.lat, h.lon) <= clearRad;
       if (matchActive || inRange) {
+        const before = h.clearVoters.size;
         h.clearVoters.add(devId);
+        if (h.clearVoters.size > before) voted++;
+        const neededClearVotes = h.state === 'CONFIRMED' ? (runtimeConfig.aggregation.clearVotes || 2) : 1;
         if (h.clearVoters.size >= neededClearVotes) {
           h.state = 'RESOLVED';
           h.updated_at = now;
@@ -477,9 +480,11 @@ function handleReport(devId, obj, source = 'device', skipEval = false, skipHisto
     });
     if (cleared > 0) {
       for (const d of devices.values()) evaluateAlertForDevice(d);
+    }
+    if (cleared > 0 || voted > 0) {
       broadcastState(true);
     }
-    return { ok: true, cleared };
+    return { ok: true, cleared, voted };
   }
 
   // Merge into existing nearby same-type hazard (<= 50m & same direction)
@@ -939,6 +944,8 @@ function serializeHazards() {
       hid: h.hid, id: h.hid, type: h.type, lat: h.lat, lon: h.lon, hdg: h.hdg,
       state: h.state, score: h.score, trust_pct: h.trust_pct,
       sources: h.voters.size, n: h.voters.size,
+      clear_votes: h.clearVoters ? h.clearVoters.size : 0,
+      clear_needed: h.state === 'CONFIRMED' ? (runtimeConfig.aggregation.clearVotes || 2) : 1,
       reporter_id: h.reporter_id, last_reporter: h.last_reporter,
       rain_sensor: h.rain_sensor, sim: h.sim,
       created_at: h.created_at, updated_at: h.updated_at,
@@ -1467,9 +1474,9 @@ const server = http.createServer(async (req, res) => {
       activeTracks = [];
       runtimeConfig.ttl.scale = 1.0;
       const stats = seedExhibitionChaosPoints();
-      for (const devId of onlinePhys) {
-        sendPhysicalCmd(devId, rid, pts, 0, 0);
-      }
+      onlinePhys.forEach((devId, idx) => {
+        sendPhysicalCmd(devId, rid, pts, 0, Math.min(Math.round(totalM - 50), idx * 45));
+      });
       message = `Demo berhenti & kota diacak: ${stats.count} titik Surabaya aktif${onlinePhys.length ? ` · ${onlinePhys.length} ESP32 siaga` : ''}.`;
     } else if (preset === 'anti_hoax') {
       const leadM = Math.round(totalM * 0.35);
@@ -1537,7 +1544,7 @@ const server = http.createServer(async (req, res) => {
       confirmOnRoute('GENANGAN', 0.45, 'r8_gen');
       confirmOnRoute('MACET', 0.60, 'r8_mac');
       confirmOnRoute('HALANGAN', 0.75, 'r8_hal');
-      onlinePhys.slice(0, 2).forEach((devId) => sendPhysicalCmd(devId, rid, pts, 18, startM));
+      onlinePhys.slice(0, 2).forEach((devId, idx) => sendPhysicalCmd(devId, rid, pts, 18, Math.max(0, startM - idx * 60)));
       message = `8-LED & 4 Kategori (${routeName}): Hujan, Genangan, Macet, dan Halangan aktif di segmen LED.`;
     } else if (preset === 'all_cats') {
       clearCorridorHazards();
@@ -1547,7 +1554,7 @@ const server = http.createServer(async (req, res) => {
       confirmOnRoute('MACET', 0.45, 'ac_mac');
       confirmOnRoute('GENANGAN', 0.65, 'ac_gen');
       confirmOnRoute('HUJAN', 0.80, 'ac_huj');
-      onlinePhys.slice(0, 2).forEach((devId) => sendPhysicalCmd(devId, rid, pts, 0, 0));
+      onlinePhys.slice(0, 2).forEach((devId, idx) => sendPhysicalCmd(devId, rid, pts, 0, Math.min(Math.round(totalM - 50), idx * 60)));
       message = `Uji 4 Kategori aktif di rute ${routeName} (25%–80%).`;
     } else {
       return sendJson(res, 400, { ok: false, error: 'Preset pameran tidak dikenal.' });

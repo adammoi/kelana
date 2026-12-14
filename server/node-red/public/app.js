@@ -1056,7 +1056,7 @@
     renderMarkersOnLayer(adminMarkersLayer, false);
 
     const tbody = document.getElementById('admin-incident-tbody');
-    const tblSig = `${state.adminCatFilter}|${Math.floor(Date.now() / 15000)}|` + JSON.stringify(filteredHaz.map(h => [h.hid, h.type, h.lat, h.lon, h.sources || h.n, h.state, h.updated_at, addressCache.get(`${Number(h.lat).toFixed(4)},${Number(h.lon).toFixed(4)}`) || '']));
+    const tblSig = `${state.adminCatFilter}|${Math.floor(Date.now() / 15000)}|` + JSON.stringify(filteredHaz.map(h => [h.hid, h.type, h.lat, h.lon, h.sources || h.n, h.clear_votes || 0, h.state, h.updated_at, addressCache.get(`${Number(h.lat).toFixed(4)},${Number(h.lon).toFixed(4)}`) || '']));
     if (tblSig !== lastAdminTableSig) {
       lastAdminTableSig = tblSig;
       renderRouteIntelligenceTable();
@@ -1070,7 +1070,10 @@
               ? `<button type="button" class="btn-confirm-row" data-hid="${hidVal}" data-lat="${h.lat}" data-lon="${h.lon}">Konfirmasi</button>`
               : '';
             const resolveBtn = `<button type="button" class="btn-resolve-row" data-hid="${hidVal}" data-lat="${h.lat}" data-lon="${h.lon}">Selesai</button>`;
-            return `<tr><td><div style="display:flex;align-items:center;gap:8px;font-weight:700;"><span class="cat-icon-chip" style="background:${m.color};color:${m.fg};">${m.svg}</span><span>${m.label}</span></div></td><td><div style="font-weight:600;">${addr}</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${wil} \u2022 ${formatRelativeTime(h.updated_at || h.created_at)}</div></td><td><strong>${formatReporter(rep)}</strong></td><td><span class="trust-badge-pill ${t.pct === 100 ? 'pill-100' : 'pill-50'}">${t.pct === 100 ? 'Terverifikasi' : 'Menunggu'} (${t.pct}%)</span><div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${t.reporters} pelapor</div></td><td><div class="action-btn-group">${confirmBtn}${resolveBtn}</div></td></tr>`;
+            const clearNote = Number(h.clear_votes || 0) > 0
+              ? `<div style="font-size:11px;color:#15803d;font-weight:700;margin-top:2px;">Clear ${h.clear_votes}/${h.clear_needed || 2} unit</div>`
+              : '';
+            return `<tr><td><div style="display:flex;align-items:center;gap:8px;font-weight:700;"><span class="cat-icon-chip" style="background:${m.color};color:${m.fg};">${m.svg}</span><span>${m.label}</span></div></td><td><div style="font-weight:600;">${addr}</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${wil} \u2022 ${formatRelativeTime(h.updated_at || h.created_at)}</div></td><td><strong>${formatReporter(rep)}</strong></td><td><span class="trust-badge-pill ${t.pct === 100 ? 'pill-100' : 'pill-50'}">${t.pct === 100 ? 'Terverifikasi' : 'Menunggu'} (${t.pct}%)</span><div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${t.reporters} pelapor</div>${clearNote}</td><td><div class="action-btn-group">${confirmBtn}${resolveBtn}</div></td></tr>`;
           }).join('');
     }
 
