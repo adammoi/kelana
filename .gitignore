@@ -5,3 +5,6 @@ __pycache__/
 server/data/
 firmware/.pio/
 firmware/include/secrets.h
+kelana-remotion/out/
+kelana-remotion/.remotion/
+kelana-remotion/public/sfx/*.wav
