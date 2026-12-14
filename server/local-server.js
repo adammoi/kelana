@@ -1332,14 +1332,17 @@ const server = http.createServer(async (req, res) => {
     activeTracks = [];
     return sendJson(res, 200, { ok: true, running: false, scenario: '', activeTracks: [] });
   }
-  function getDemoRoute() {
+  function getDemoRoute(requestedRid = '') {
     const routes = loadRoutesFile();
     const keys = Object.keys(routes).filter((k) => Array.isArray(routes[k]?.waypoints) && routes[k].waypoints.length >= 2);
     if (!keys.length) return null;
+    const reqValid = requestedRid && routes[requestedRid]?.waypoints?.length >= 2;
     const activeValid = activeRouteId && routes[activeRouteId]?.waypoints?.length >= 2 && calcPathKm(routes[activeRouteId].waypoints) <= 6.5;
-    const rid = routes.demo_merr_pameran?.waypoints?.length >= 2
-      ? 'demo_merr_pameran'
-      : (activeValid ? activeRouteId : keys[0]);
+    const rid = reqValid
+      ? requestedRid
+      : (routes.demo_merr_pameran?.waypoints?.length >= 2
+          ? 'demo_merr_pameran'
+          : (activeValid ? activeRouteId : keys[0]));
     const pts = routes[rid].waypoints;
     const totalM = Math.max(300, calcPathKm(pts) * 1000);
     return { rid, name: routes[rid].name || rid, pts, totalM };
@@ -1435,7 +1438,8 @@ const server = http.createServer(async (req, res) => {
   if (method === 'POST' && p === '/api/admin/exhibition/preset') {
     const b = await readJsonBody(req);
     const preset = String(b.preset || 'reset').trim();
-    const demoRoute = getDemoRoute();
+    const reqRouteId = String(b.routeId || '').trim();
+    const demoRoute = getDemoRoute(reqRouteId);
     if (!demoRoute) return sendJson(res, 400, { ok: false, error: 'Belum ada rute tersimpan.' });
     const { rid, name: routeName, pts, totalM } = demoRoute;
     const onlinePhys = Array.from(devices.values()).filter((d) => !d.id.startsWith('sim-') && d.online).map((d) => d.id).sort();
@@ -1466,19 +1470,30 @@ const server = http.createServer(async (req, res) => {
       for (const devId of onlinePhys) {
         sendPhysicalCmd(devId, rid, pts, 0, 0);
       }
-      message = `Reset Pameran: ${stats.count} titik Surabaya aktif${onlinePhys.length ? ` & ${onlinePhys.length} ESP32 siap di garis start ${routeName}` : ''}.`;
+      message = `Demo berhenti & kota diacak: ${stats.count} titik Surabaya aktif${onlinePhys.length ? ` · ${onlinePhys.length} ESP32 siaga` : ''}.`;
     } else if (preset === 'anti_hoax') {
-      const startM = Math.round(totalM * 0.35);
-      if (onlinePhys.length < 2) {
-        startSimulator(1, [rid], ['--no-random', '--dir-mode', 'same', '--start-m', `${startM}`]);
-        seedDeviceForPreset('sim-01', pts, startM, 1, 0);
+      const leadM = Math.round(totalM * 0.35);
+      const trailM = Math.max(0, leadM - 30);
+      if (onlinePhys.length === 1) {
+        startSimulator(1, [rid], ['--no-random', '--dir-mode', 'same', '--speed', '6', '--start-m', `${trailM}`]);
+        seedDeviceForPreset('sim-01', pts, trailM, 1, 6);
+        simStarted = true;
+      } else if (onlinePhys.length === 0) {
+        startSimulator(2, [rid], ['--no-random', '--dir-mode', 'same', '--speed', '6', '--start-m', `${leadM},${trailM}`]);
+        seedDeviceForPreset('sim-01', pts, leadM, 1, 6);
+        seedDeviceForPreset('sim-02', pts, trailM, 1, 6);
         simStarted = true;
       }
       clearCorridorHazards();
       activeRouteId = rid;
       activeTracks = [pts];
-      onlinePhys.slice(0, 2).forEach((devId) => sendPhysicalCmd(devId, rid, pts, 0, startM));
-      message = 'Uji Anti-Hoax siap: tekan SW1 Merah di ESP32 #1 (50%), lalu ESP32 #2 (100%).';
+      if (onlinePhys.length >= 2) {
+        sendPhysicalCmd(onlinePhys[0], rid, pts, 6, leadM);
+        sendPhysicalCmd(onlinePhys[1], rid, pts, 6, trailM);
+      } else if (onlinePhys.length === 1) {
+        sendPhysicalCmd(onlinePhys[0], rid, pts, 6, leadM);
+      }
+      message = 'Uji Anti-Hoax (6 km/j, jarak 30 m): tekan SW1 di Unit Depan (50%), lalu Unit Belakang (100%).';
     } else if (preset === 'same_vs_opp') {
       const spot = pointAtPct(pts, 0.5);
       const d1M = Math.max(0, Math.round(spot.distM - 240));
@@ -1486,11 +1501,11 @@ const server = http.createServer(async (req, res) => {
       const d2RevStart = Math.max(0, Math.round(totalM - d2FwdM));
       const revPts = [...pts].reverse();
       if (onlinePhys.length === 1) {
-        startSimulator(1, [rid], ['--no-random', '--dir-mode', 'opposite', '--start-m', `${d2FwdM}`]);
+        startSimulator(1, [rid], ['--no-random', '--dir-mode', 'opposite', '--speed', '24', '--start-m', `${d2FwdM}`]);
         seedDeviceForPreset('sim-01', pts, d2FwdM, -1, 24);
         simStarted = true;
       } else if (onlinePhys.length === 0) {
-        startSimulator(2, [rid], ['--no-random', '--dir-mode', 'mixed', '--start-m', `${d1M},${d2FwdM}`]);
+        startSimulator(2, [rid], ['--no-random', '--dir-mode', 'mixed', '--speed', '24', '--start-m', `${d1M},${d2FwdM}`]);
         seedDeviceForPreset('sim-01', pts, d1M, 1, 24);
         seedDeviceForPreset('sim-02', pts, d2FwdM, -1, 24);
         simStarted = true;
@@ -1506,11 +1521,11 @@ const server = http.createServer(async (req, res) => {
       } else if (onlinePhys.length === 1) {
         sendPhysicalCmd(onlinePhys[0], rid, pts, 24, d1M);
       }
-      message = 'Adu Searah vs Lawan aktif: Unit #1 (240 m searah) ALERT 5 Hz, Unit #2 (berlawanan) tetap HIJAU.';
+      message = 'Searah vs Lawan: Unit #1 (searah 240 m) ALERT 5 Hz + 8-LED rute, Unit #2 (lawan arah) Mode Bebas full hijau.';
     } else if (preset === 'route_8led') {
       const startM = Math.round(totalM * 0.15);
       if (!onlinePhys.length) {
-        startSimulator(1, [rid], ['--no-random', '--dir-mode', 'same', '--start-m', `${startM}`]);
+        startSimulator(1, [rid], ['--no-random', '--dir-mode', 'same', '--speed', '18', '--start-m', `${startM}`]);
         seedDeviceForPreset('sim-01', pts, startM, 1, 18);
         simStarted = true;
       }
@@ -1523,7 +1538,7 @@ const server = http.createServer(async (req, res) => {
       confirmOnRoute('MACET', 0.60, 'r8_mac');
       confirmOnRoute('HALANGAN', 0.75, 'r8_hal');
       onlinePhys.slice(0, 2).forEach((devId) => sendPhysicalCmd(devId, rid, pts, 18, startM));
-      message = `Push 8-LED Rute (${routeName}): Hujan, Genangan, Macet, dan Halangan tampil di segmen LED.`;
+      message = `8-LED & 4 Kategori (${routeName}): Hujan, Genangan, Macet, dan Halangan aktif di segmen LED.`;
     } else if (preset === 'all_cats') {
       clearCorridorHazards();
       activeRouteId = rid;

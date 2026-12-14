@@ -7,7 +7,7 @@
   <title>kelana — Sistem Telemetri &amp; Peringatan Kondisi Jalan</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23ffffff' stroke-width='2.2'/%3E%3Cpolygon points='20.8,11.2 18.2,18.2 11.2,20.8 13.8,13.8' fill='%2322c55e'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/vendor/leaflet.css" />
-  <link rel="stylesheet" href="/styles.css?v=108" />
+  <link rel="stylesheet" href="/styles.css?v=109" />
 </head>
 <body>
   <section id="landing-view" class="landing-view">
@@ -210,11 +210,11 @@
         <button type="button" class="jit-close-btn" data-close-popover="admin-help-popover" aria-label="Tutup">✕</button>
       </div>
       <ol class="help-steps">
-        <li><strong>Skenario:</strong> Pilih skenario dan rute, lalu klik <strong>Jalankan</strong>.</li>
-        <li><strong>Lapor Uji:</strong> Klik <strong>+ Lapor</strong>, pilih kategori, lalu klik peta.</li>
-        <li><strong>Aksi:</strong> Klik <strong>Sahkan</strong> (100%) atau <strong>Selesai</strong> pada tabel.</li>
-        <li><strong>Rute:</strong> Buka tab <strong>Rute</strong> untuk buat atau impor rute.</li>
-        <li><strong>Perangkat:</strong> Klik <strong>Perangkat</strong> untuk pantau LED dan kontrol ESP32 saat demo.</li>
+        <li><strong>Mode Pameran:</strong> Pilih rute demo (MERR atau custom), lalu klik preset <strong>1–3</strong>.</li>
+        <li><strong>Selesai Demo:</strong> Klik <strong>Stop &amp; Acak Kota</strong> untuk diamkan simulasi dan isi ulang peta kota.</li>
+        <li><strong>Lapor Dadakan:</strong> Klik <strong>+ Lapor</strong>, pilih kategori, lalu klik titik di peta.</li>
+        <li><strong>Rute Custom:</strong> Buka tab <strong>Rute</strong> untuk buat/impor rute, lalu pilih di dropdown <strong>Rute Demo</strong>.</li>
+        <li><strong>Perangkat:</strong> Klik <strong>Perangkat</strong> untuk kontrol detail ESP32 fisik.</li>
       </ol>
       <div class="help-popover-foot">
         <button type="button" class="btn-preset-sm" data-jit-reset>Ulangi Tips</button>
@@ -224,8 +224,8 @@
     <main class="admin-body">
       <div id="admin-panel-live" class="admin-subpanel">
         <div id="jit-admin-live" class="jit-banner hidden" data-jit-id="admin_live" role="status">
-          <span class="jit-badge">Mulai</span>
-          <span class="jit-text">Pilih skenario dan rute, lalu klik <strong>Jalankan</strong>.</span>
+          <span class="jit-badge">Pameran</span>
+          <span class="jit-text">Klik preset <strong>1–3</strong> untuk demo langsung, atau <strong>Stop &amp; Acak Kota</strong> untuk reset kondisi kota.</span>
           <button type="button" class="jit-close-btn" data-jit-dismiss="admin_live" aria-label="Tutup">✕</button>
         </div>
         <section class="admin-sim-bar glass-card">
@@ -238,16 +238,17 @@
                 <span>Unit: <strong id="stat-nodes-online">0 unit</strong></span>
               </div>
               <div class="exh-head-tools">
-                <button type="button" id="toggle-advanced-sim-btn" class="btn-preset-sm" aria-expanded="false" aria-controls="advanced-sim-controls">Kontrol Lanjutan</button>
-                <button type="button" id="toggle-simulator-btn" class="btn-sim-control btn-sim-stop hidden">Hentikan</button>
+                <select id="exh-route-select" class="exh-route-select" aria-label="Rute Demo Pameran" title="Pilih rute untuk preset demo (termasuk rute custom)">
+                  <option value="demo_merr_pameran">Demo Pameran: MERR Soekarno</option>
+                </select>
+                <button type="button" id="toggle-advanced-sim-btn" class="btn-preset-sm" aria-expanded="false" aria-controls="advanced-sim-controls">Lanjutan</button>
               </div>
             </div>
             <div class="exhibition-deck" role="group" aria-label="Preset Demo Pameran">
-              <button type="button" class="btn-exh-preset btn-exh-reset" data-exh-preset="reset">Reset Pameran</button>
+              <button type="button" class="btn-exh-preset btn-exh-reset" data-exh-preset="reset">Stop &amp; Acak Kota</button>
               <button type="button" class="btn-exh-preset" data-exh-preset="anti_hoax">1. Uji Anti-Hoax</button>
               <button type="button" class="btn-exh-preset" data-exh-preset="same_vs_opp">2. Searah vs Lawan</button>
-              <button type="button" class="btn-exh-preset" data-exh-preset="route_8led">3. Push 8-LED Rute</button>
-              <button type="button" class="btn-exh-preset" data-exh-preset="all_cats">4. Uji 4 Kategori</button>
+              <button type="button" class="btn-exh-preset" data-exh-preset="route_8led">3. 8-LED &amp; 4 Kategori</button>
             </div>
             <div id="scenario-feedback-banner" class="scenario-feedback hidden"></div>
           </div>
@@ -265,7 +266,8 @@
               <option value="__all__">Semua Rute</option>
             </select>
             <button type="button" id="run-scenario-btn" class="btn-sim-control btn-sim-start">Jalankan</button>
-            <button type="button" id="exhibition-chaos-btn" class="btn-preset-sm" title="Reset sisa demo dan isi 14-18 titik acak Surabaya untuk pameran">Acak Pameran</button>
+            <button type="button" id="toggle-simulator-btn" class="btn-sim-control btn-sim-stop hidden">Hentikan</button>
+            <button type="button" id="exhibition-chaos-btn" class="btn-preset-sm" title="Acak ulang 6-8 titik Surabaya">Acak Kota</button>
           </div>
         </section>
 
@@ -288,8 +290,6 @@
                   <option value="50">50% Awal</option>
                 </select>
                 <button type="button" id="admin-drop-hazard-btn" class="btn-preset-sm">+ Lapor</button>
-                <button type="button" id="admin-pick-sim-btn" class="btn-preset-sm">+ Start Sim</button>
-                <button type="button" id="admin-toggle-units-btn" class="btn-preset-sm">Unit: On</button>
               </div>
             </div>
             <div class="admin-map-stage">
@@ -603,6 +603,6 @@
   </div>
   <script src="/vendor/leaflet.js"></script>
   <script src="/vendor/chart.umd.min.js"></script>
-  <script src="/app.js?v=118"></script>
+  <script src="/app.js?v=119"></script>
 </body>
 </html>

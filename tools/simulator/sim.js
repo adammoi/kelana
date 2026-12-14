@@ -40,6 +40,9 @@ const NO_RANDOM_REPORTS = args.includes('--no-random');
 const DIR_MODE = getArg('--dir-mode', 'mixed'); // mixed | same | opposite
 const START_M_RAW = getArg('--start-m', '');
 const START_M_LIST = START_M_RAW ? START_M_RAW.split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n >= 0) : [];
+const HAS_SPEED_ARG = args.includes('--speed');
+const SPEED_KMH_RAW = HAS_SPEED_ARG ? Number(getArg('--speed', '')) : NaN;
+const FIXED_SPEED_KMH = Number.isFinite(SPEED_KMH_RAW) && SPEED_KMH_RAW >= 0 ? SPEED_KMH_RAW : null;
 const RUN_ID = getArg('--run-id', `sim_${Date.now()}_${process.pid}`);
 
 function buildPolylineMetrics(waypoints) {
@@ -128,8 +131,8 @@ async function runCrowdMode(client) {
       dir,
       distM,
       seq: 1,
-      baseSpeedKmh: 28 + (i % 4) * 3,
-      speedKmh: 28 + (i % 4) * 3,
+      baseSpeedKmh: FIXED_SPEED_KMH !== null ? FIXED_SPEED_KMH : 28 + (i % 4) * 3,
+      speedKmh: FIXED_SPEED_KMH !== null ? FIXED_SPEED_KMH : 28 + (i % 4) * 3,
       uptime: i * 12,
       lat: pos.lat,
       lon: pos.lon,
@@ -255,7 +258,9 @@ async function runCrowdMode(client) {
         }
       }
 
-      r.speedKmh = Math.max(6.0, r.baseSpeedKmh * speedFactor + (Math.random() - 0.5) * 1.5);
+      r.speedKmh = FIXED_SPEED_KMH !== null
+        ? FIXED_SPEED_KMH
+        : Math.max(6.0, r.baseSpeedKmh * speedFactor + (Math.random() - 0.5) * 1.5);
       const stepM = (r.speedKmh / 3.6) * TICK_SEC;
       r.distM += stepM * r.dir;
 

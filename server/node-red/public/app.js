@@ -541,21 +541,20 @@
     const statusTxt = document.getElementById('sim-status-text');
     const runBtn = document.getElementById('run-scenario-btn');
     const stopBtn = document.getElementById('toggle-simulator-btn');
-    if (!badge || !runBtn || !stopBtn) return;
+    if (!badge) return;
     const simOnline = state.devices.filter(d => d.online && isVirtualSim(d)).length;
-    if (state.simRunning) {
+    const physOnline = state.devices.filter(d => d.online && !isVirtualSim(d)).length;
+    if (state.simRunning || activeExhPreset) {
       badge.className = 'sim-status-badge is-on';
-      statusTxt.textContent = `Simulator Aktif (${simOnline} unit)`;
-      runBtn.className = 'btn-sim-control btn-sim-secondary';
-      runBtn.textContent = 'Ganti Skenario';
-      stopBtn.className = 'btn-sim-control btn-sim-stop';
-      stopBtn.textContent = 'Hentikan';
+      const unitTxt = [physOnline ? `${physOnline} ESP32` : '', simOnline ? `${simOnline} sim` : ''].filter(Boolean).join(' + ');
+      statusTxt.textContent = unitTxt ? `Mode Pameran (${unitTxt})` : 'Mode Pameran Aktif';
+      if (runBtn) { runBtn.className = 'btn-sim-control btn-sim-secondary'; runBtn.textContent = 'Ganti Skenario'; }
+      if (stopBtn) { stopBtn.className = 'btn-sim-control btn-sim-stop'; stopBtn.textContent = 'Hentikan'; }
     } else {
-      badge.className = 'sim-status-badge is-off';
-      statusTxt.textContent = 'Simulator Nonaktif (Mode Lapangan)';
-      runBtn.className = 'btn-sim-control btn-sim-start';
-      runBtn.textContent = 'Jalankan';
-      stopBtn.className = 'btn-sim-control btn-sim-stop hidden';
+      badge.className = 'sim-status-badge is-on';
+      statusTxt.textContent = physOnline ? `Siaga Pameran (${physOnline} ESP32)` : 'Siaga Pameran (Acak Kota)';
+      if (runBtn) { runBtn.className = 'btn-sim-control btn-sim-start'; runBtn.textContent = 'Jalankan'; }
+      if (stopBtn) { stopBtn.className = 'btn-sim-control btn-sim-stop hidden'; }
     }
   }
 
@@ -602,6 +601,30 @@
       rSel.value = customList[0][0];
     } else if (builtinList.length) {
       rSel.value = builtinList[0][0];
+    }
+    const exhSel = document.getElementById('exh-route-select');
+    if (exhSel) {
+      const prevExh = exhSel.value;
+      let exhHtml = '';
+      const merr = builtinList.find(([id]) => id === 'demo_merr_pameran');
+      if (merr) exhHtml += `<option value="${escHtml(merr[0])}">Default: ${escHtml(merr[1].name || merr[0])}</option>`;
+      if (customList.length) {
+        exhHtml += '<optgroup label="Rute Custom">';
+        for (const [id, r] of customList) exhHtml += `<option value="${escHtml(id)}">Custom: ${escHtml(r.name || id)}</option>`;
+        exhHtml += '</optgroup>';
+      }
+      const otherBuiltin = builtinList.filter(([id]) => id !== 'demo_merr_pameran');
+      if (otherBuiltin.length) {
+        exhHtml += '<optgroup label="Rute Surabaya Lain">';
+        for (const [id, r] of otherBuiltin) exhHtml += `<option value="${escHtml(id)}">${escHtml(r.name || id)}</option>`;
+        exhHtml += '</optgroup>';
+      }
+      if (exhHtml) exhSel.innerHTML = exhHtml;
+      if (prevExh && Array.from(exhSel.options).some(o => o.value === prevExh)) {
+        exhSel.value = prevExh;
+      } else if (merr) {
+        exhSel.value = 'demo_merr_pameran';
+      }
     }
     updateScenarioGuide();
   }
@@ -765,10 +788,11 @@
     const deckBtns = document.querySelectorAll('.exhibition-deck [data-exh-preset]');
     deckBtns.forEach(b => { b.disabled = true; });
     try {
+      const routeId = document.getElementById('exh-route-select')?.value || '';
       const res = await fetch('/api/admin/exhibition/preset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ preset })
+        body: JSON.stringify({ preset, routeId })
       });
       const data = res.ok ? await res.json() : null;
       if (data && data.ok) {
@@ -1975,8 +1999,8 @@
   document.getElementById('scenario-select')?.addEventListener('change', updateScenarioGuide);
   document.getElementById('scenario-route-select')?.addEventListener('change', updateScenarioGuide);
 
-  document.getElementById('run-scenario-btn').addEventListener('click', runSelectedScenario);
-  document.getElementById('toggle-simulator-btn').addEventListener('click', toggleSimulator);
+  document.getElementById('run-scenario-btn')?.addEventListener('click', runSelectedScenario);
+  document.getElementById('toggle-simulator-btn')?.addEventListener('click', toggleSimulator);
   document.getElementById('exhibition-chaos-btn')?.addEventListener('click', runExhibitionChaos);
   document.getElementById('toggle-sidebar-btn').addEventListener('click', () => togglePortalSidebar());
   document.getElementById('mobile-sheet-grabber').addEventListener('click', () => togglePortalSidebar());
