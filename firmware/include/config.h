@@ -48,6 +48,9 @@
 #define RECONNECT_BACKOFF_MIN_MS 1000
 #define RECONNECT_BACKOFF_MAX_MS 30000
 #define NTP_SERVER "pool.ntp.org"
+#define OTA_ENABLED true
+#define OTA_PORT 3232
+#define OTA_PASSWORD ""  // empty for local hotspot OTA convenience
 
 // ---------- SIM_MODE ----------
 #define SIM_DEFAULT_SPEED_KMH 25.0f

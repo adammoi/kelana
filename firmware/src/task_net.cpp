@@ -2,6 +2,7 @@
 // JSON parsing/serialization, QoS 1 offline FIFO queue, and PDR/RTT test runners.
 
 #include <ArduinoJson.h>
+#include <ArduinoOTA.h>
 #include <Preferences.h>
 #include <WiFi.h>
 #include <espMqttClient.h>
@@ -97,9 +98,35 @@ bool consumeRttAck(uint32_t seq, uint32_t nowMs, uint32_t& outRttMs) {
   return false;
 }
 
+uint32_t fnv1aHash(const char* a, const char* b, const char* c) {
+  uint32_t h = 2166136261UL;
+  const char* parts[3] = {a ? a : "", b ? b : "", c ? c : ""};
+  for (int i = 0; i < 3; ++i) {
+    for (const char* p = parts[i]; *p; ++p) {
+      h ^= static_cast<uint8_t>(*p);
+      h *= 16777619UL;
+    }
+    h ^= 0xFF;
+    h *= 16777619UL;
+  }
+  return h == 0 ? 1UL : h;
+}
+
 void loadConfigFromNvs() {
   Preferences prefs;
-  prefs.begin("kelana", true);
+  prefs.begin("kelana", false);
+  const uint32_t compiledHash = fnv1aHash(WIFI_SSID, WIFI_PASS, MQTT_HOST);
+  const uint32_t storedHash = prefs.getUInt("sec_h", 0);
+  if (storedHash != compiledHash) {
+    prefs.putString("ssid", WIFI_SSID);
+    prefs.putString("pass", WIFI_PASS);
+    prefs.putString("host", MQTT_HOST);
+    prefs.putString("user", MQTT_USER);
+    prefs.putString("mpass", MQTT_PASS);
+    prefs.putUShort("port", MQTT_PORT);
+    prefs.putUInt("sec_h", compiledHash);
+    gApp.logPrintf("[NET] Updated NVS from secrets.h (SSID='%s', host='%s')\n", WIFI_SSID, MQTT_HOST);
+  }
   String ssid = prefs.getString("ssid", WIFI_SSID);
   String pass = prefs.getString("pass", WIFI_PASS);
   String host = prefs.getString("host", MQTT_HOST);
@@ -177,10 +204,11 @@ void configureMqttClient() {
 
 void publishStatus(const PosSnapshot& pos, uint32_t nowMs) {
   if (!gMqtt.connected()) return;
-  char payload[220];
+  char payload[256];
   snprintf(payload, sizeof(payload),
-           "{\"v\":1,\"online\":true,\"rssi\":%d,\"fw\":\"%s\",\"q\":%u,\"dropped\":%u,\"sat\":%u,\"sim\":%s,\"up\":%lu}",
+           "{\"v\":1,\"online\":true,\"rssi\":%d,\"fw\":\"%s\",\"ip\":\"%s\",\"q\":%u,\"dropped\":%u,\"sat\":%u,\"sim\":%s,\"up\":%lu}",
            WiFi.RSSI(), KELANA_FW_VERSION,
+           WiFi.localIP().toString().c_str(),
            static_cast<unsigned>(gOfflineQ.size()),
            static_cast<unsigned>(gOfflineQ.dropped()),
            static_cast<unsigned>(pos.sat),
@@ -397,6 +425,7 @@ void taskNet(void* param) {
   gApp.logPrintf("[NET] To change without reflashing: wifi <ssid> <pass> | mqtt <ip> [port]\n");
 
   bool ntpStarted = false;
+  bool otaStarted = false;
   bool wasStandby = false;
   uint32_t lastPosMs = 0;
   uint32_t lastStatusMs = 0;
@@ -410,6 +439,7 @@ void taskNet(void* param) {
     if (inStandby) {
       if (!wasStandby) {
         wasStandby = true;
+        otaStarted = false;
         if (gMqtt.connected()) {
           gMqtt.publish(sTopicStatus, 1, true, sLwtPayload);
           for (int k = 0; k < 5; ++k) {
@@ -530,6 +560,27 @@ void taskNet(void* param) {
         gApp.logPrintf("[NET] Wi-Fi OK IP=%s RSSI=%d dBm\n",
                        WiFi.localIP().toString().c_str(), WiFi.RSSI());
       }
+      if (OTA_ENABLED && !otaStarted) {
+        ArduinoOTA.setHostname(sDeviceId);
+        ArduinoOTA.setPort(OTA_PORT);
+        if (OTA_PASSWORD[0] != '\0') {
+          ArduinoOTA.setPassword(OTA_PASSWORD);
+        }
+        ArduinoOTA.onStart([]() {
+          if (gMqtt.connected()) gMqtt.disconnect(true);
+          gApp.logPrintf("[OTA] Start firmware update...\n");
+        });
+        ArduinoOTA.onEnd([]() {
+          gApp.logPrintf("[OTA] Done, rebooting...\n");
+        });
+        ArduinoOTA.onError([](ota_error_t error) {
+          gApp.logPrintf("[OTA] Error[%u]\n", static_cast<unsigned>(error));
+        });
+        ArduinoOTA.begin();
+        otaStarted = true;
+        gApp.logPrintf("[OTA] Ready: %s.local (%s:%u)\n",
+                       sDeviceId, WiFi.localIP().toString().c_str(), OTA_PORT);
+      }
 
       // 4. MQTT reconnect state machine (exponential backoff)
       if (gMqtt.disconnected() && sMqttHost[0] != '\0' &&
@@ -541,8 +592,11 @@ void taskNet(void* param) {
       }
     }
 
-    // 5. Drive espMqttClient state machine inside Task_Net (no hidden 4th task)
+    // 5. Drive espMqttClient & ArduinoOTA inside Task_Net (no hidden extra task)
     gMqtt.loop();
+    if (OTA_ENABLED && otaStarted && wifiOk) {
+      ArduinoOTA.handle();
+    }
 
     // 6. Timeout stuck in-flight QoS 1 publish (retry without popping)
     if (gInFlightPktId != 0 && (nowMs - gInFlightSentMs) > 10000) {

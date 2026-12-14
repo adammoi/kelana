@@ -1324,6 +1324,83 @@ const server = http.createServer(async (req, res) => {
     activeTracks = [];
     return sendJson(res, 200, { ok: true, running: false, scenario: '', activeTracks: [] });
   }
+  if (method === 'POST' && p === '/api/admin/exhibition-chaos') {
+    stopSimulator(false);
+    hazards.clear();
+    activeScenarioId = '';
+    activeTracks = [];
+    runtimeConfig.ttl.scale = 1.0;
+
+    // 24 titik arteri nyata Surabaya (di luar titik start demo Sambikerep/Surabaya Barat)
+    const pool = [
+      { lat: -7.3025, lon: 112.7380, hdg: 5,   cats: ['MACET', 'HALANGAN'] },   // Jl. Ahmad Yani (Wonokromo)
+      { lat: -7.2896, lon: 112.7393, hdg: 185, cats: ['MACET', 'HUJAN'] },      // Jl. Raya Darmo (Tegalsari)
+      { lat: -7.2855, lon: 112.7812, hdg: 0,   cats: ['GENANGAN', 'MACET'] },   // MERR Soekarno (Sukolilo)
+      { lat: -7.2654, lon: 112.7420, hdg: 355, cats: ['MACET', 'HALANGAN'] },   // Jl. Basuki Rahmat (Genteng)
+      { lat: -7.2912, lon: 112.7125, hdg: 90,  cats: ['HALANGAN', 'MACET'] },   // Jl. Mayjen Sungkono (Dukuh Pakis)
+      { lat: -7.2794, lon: 112.7640, hdg: 270, cats: ['GENANGAN', 'HUJAN'] },   // Jl. Raya Kertajaya (Gubeng)
+      { lat: -7.2480, lon: 112.7765, hdg: 85,  cats: ['GENANGAN', 'HALANGAN'] },// Jl. Kenjeran (Tambaksari)
+      { lat: -7.2932, lon: 112.7528, hdg: 180, cats: ['MACET', 'HUJAN'] },      // Jl. Raya Ngagel (Wonokromo)
+      { lat: -7.2588, lon: 112.7388, hdg: 175, cats: ['MACET'] },               // Jl. Tunjungan (Genteng)
+      { lat: -7.3265, lon: 112.7685, hdg: 95,  cats: ['GENANGAN', 'MACET'] },   // Jl. Rungkut Industri (Rungkut)
+      { lat: -7.2315, lon: 112.7785, hdg: 15,  cats: ['HUJAN', 'HALANGAN'] },   // Jl. Kedung Cowek (Kenjeran)
+      { lat: -7.2835, lon: 112.7322, hdg: 350, cats: ['MACET', 'HALANGAN'] },   // Jl. Diponegoro (Wonokromo)
+      { lat: -7.2868, lon: 112.6952, hdg: 88,  cats: ['MACET', 'HALANGAN'] },   // Jl. HR Muhammad (Dukuh Pakis)
+      { lat: -7.3168, lon: 112.6945, hdg: 245, cats: ['GENANGAN', 'HUJAN'] },   // Jl. Raya Wiyung (Wiyung)
+      { lat: -7.2725, lon: 112.7518, hdg: 10,  cats: ['MACET', 'HUJAN'] },      // Jl. Raya Gubeng (Gubeng)
+      { lat: -7.2652, lon: 112.7485, hdg: 85,  cats: ['MACET'] },               // Jl. Pemuda (Genteng)
+      { lat: -7.2821, lon: 112.7418, hdg: 265, cats: ['HALANGAN', 'MACET'] },   // Jl. Dr. Soetomo (Tegalsari)
+      { lat: -7.2372, lon: 112.7415, hdg: 92,  cats: ['GENANGAN', 'MACET'] },   // Jl. Kembang Jepun (Pabean Cantian)
+      { lat: -7.2165, lon: 112.7285, hdg: 175, cats: ['HUJAN', 'GENANGAN'] },   // Jl. Perak Barat (Krembangan)
+      { lat: -7.3342, lon: 112.7822, hdg: 180, cats: ['GENANGAN', 'HUJAN'] },   // MERR Gunung Anyar (Gunung Anyar)
+      { lat: -7.3185, lon: 112.7525, hdg: 90,  cats: ['MACET', 'HALANGAN'] },   // Jl. Raya Jemursari (Tenggilis Mejoyo)
+      { lat: -7.3112, lon: 112.7385, hdg: 180, cats: ['MACET', 'GENANGAN'] },   // Jl. Raya Margorejo (Wonocolo)
+      { lat: -7.2882, lon: 112.7685, hdg: 270, cats: ['MACET', 'HUJAN'] },      // Jl. Raya Manyar (Sukolilo)
+      { lat: -7.2842, lon: 112.7755, hdg: 85,  cats: ['GENANGAN', 'MACET'] },   // Jl. Raya Klampis (Sukolilo)
+    ];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const targetCount = 14 + Math.floor(Math.random() * 5); // 14..18 titik acak
+    const chosen = pool.slice(0, targetCount);
+    const mustCats = ['HALANGAN', 'MACET', 'GENANGAN', 'HUJAN'];
+    let confirmed = 0;
+    let pending = 0;
+
+    chosen.forEach((spot, idx) => {
+      const type = idx < mustCats.length
+        ? mustCats[idx]
+        : spot.cats[Math.floor(Math.random() * spot.cats.length)];
+      const jLat = Number((spot.lat + (Math.random() - 0.5) * 0.0009).toFixed(6));
+      const jLon = Number((spot.lon + (Math.random() - 0.5) * 0.0009).toFixed(6));
+      const hdg = (spot.hdg + Math.round((Math.random() - 0.5) * 20) + 360) % 360;
+      const isRain = type === 'HUJAN' || type === 'GENANGAN';
+      const makeConfirmed = idx < 4 || Math.random() < 0.7;
+
+      const rep1 = `kl-sby${String(10 + idx * 2).padStart(2, '0')}`;
+      handleReport(rep1, { type, lat: jLat, lon: jLon, hdg, spd: 8 + Math.round(Math.random() * 18), rain: isRain, sim: true }, 'device', true);
+      if (makeConfirmed) {
+        const rep2 = `kl-sby${String(11 + idx * 2).padStart(2, '0')}`;
+        handleReport(rep2, { type, lat: jLat + 0.00008, lon: jLon - 0.00006, hdg, spd: 10 + Math.round(Math.random() * 15), rain: isRain, sim: true }, 'device', true);
+        confirmed++;
+      } else {
+        pending++;
+      }
+    });
+
+    for (const d of devices.values()) evaluateAlertForDevice(d);
+    broadcastState(true);
+    return sendJson(res, 200, {
+      ok: true,
+      count: chosen.length,
+      confirmed,
+      pending,
+      ttlScale: runtimeConfig.ttl.scale,
+      hazards: serializeHazards(),
+      config: runtimeConfig,
+    });
+  }
   const mHazAction = /^\/api\/hazards\/([^/]+)\/(confirm|resolve)$/.exec(p);
   if (method === 'POST' && mHazAction) {
     const rawId = decodeURIComponent(mHazAction[1]);

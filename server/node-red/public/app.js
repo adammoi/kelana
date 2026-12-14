@@ -709,6 +709,35 @@
     setTimeout(() => fetchTelemetry(true), 350);
   }
 
+  async function runExhibitionChaos() {
+    const btn = document.getElementById('exhibition-chaos-btn');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch('/api/admin/exhibition-chaos', { method: 'POST' });
+      const data = res.ok ? await res.json() : null;
+      if (btn) btn.disabled = false;
+      state.simRunning = false;
+      state.activeTracks = [];
+      renderAdminTracks();
+      if (data && data.ok) {
+        if (Array.isArray(data.hazards)) state.hazards = data.hazards;
+        if (data.config) state.runtimeConfig = data.config;
+        renderAll();
+        updateSimulatorUI();
+        showScenarioFeedback(`Pameran aktif: ${data.count} titik acak Surabaya (${data.confirmed} valid, ${data.pending} awal · TTL 1.0x).`);
+        syncRuntimeConfigUI();
+        fetchRouteIntelligence();
+      } else {
+        updateSimulatorUI();
+        showScenarioFeedback('Gagal membuat data acak pameran.', true);
+      }
+    } catch {
+      if (btn) btn.disabled = false;
+      updateSimulatorUI();
+      showScenarioFeedback('Server lokal tidak merespons.', true);
+    }
+  }
+
   async function fetchRouteIntelligence() {
     try {
       const res = await fetch('/api/intelligence/routes');
@@ -1883,6 +1912,7 @@
 
   document.getElementById('run-scenario-btn').addEventListener('click', runSelectedScenario);
   document.getElementById('toggle-simulator-btn').addEventListener('click', toggleSimulator);
+  document.getElementById('exhibition-chaos-btn')?.addEventListener('click', runExhibitionChaos);
   document.getElementById('toggle-sidebar-btn').addEventListener('click', () => togglePortalSidebar());
   document.getElementById('mobile-sheet-grabber').addEventListener('click', () => togglePortalSidebar());
   document.getElementById('open-admin-login-btn').addEventListener('click', () => state.isAdmin ? showView('admin') : document.getElementById('admin-login-modal').classList.remove('hidden'));
