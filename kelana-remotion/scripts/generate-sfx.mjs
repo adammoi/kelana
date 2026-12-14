@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Synthesizes clean, copyright-free 16-bit PCM 44.1 kHz WAV SFX files for KELANA Remotion video.
- * Zero external downloads required.
+ * Synthesizes clean, copyright-free 16-bit PCM 44.1 kHz WAV SFX & 60s seamless BGM loop
+ * for KELANA Remotion video (v2 — 1800 frames @ 30fps). Zero external downloads required.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,12 +42,19 @@ function makeBuf(durationSec, fn) {
   const n = Math.floor(durationSec * SR);
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    out[i] = fn(i / SR, durationSec);
+    out[i] = fn(i / SR, durationSec, i);
   }
   return out;
 }
 
-// 1. Tactile Omron button click (crisp mechanical snap + short confirmation blip)
+// Deterministic pseudo-noise for repeatable SFX synthesis
+function hashNoise(i) {
+  let x = (i * 374761393) ^ (i * 668265263);
+  x = (x ^ (x >> 13)) * 1274126177;
+  return ((x ^ (x >> 16)) & 0xffff) / 32768 - 1;
+}
+
+// 1. Tactile Omron button click
 writeWav(
   'click.wav',
   makeBuf(0.16, (t) => {
@@ -60,7 +67,7 @@ writeWav(
   })
 );
 
-// 2. MQTT publish chime (ascending two-note clean digital ping)
+// 2. MQTT publish chime
 writeWav(
   'mqtt-send.wav',
   makeBuf(0.42, (t) => {
@@ -73,29 +80,28 @@ writeWav(
   })
 );
 
-// 3. Confirmed 100% verification chord (warm confident major triad)
+// 3. Confirmed 100% verification chord
 writeWav(
   'confirmed.wav',
   makeBuf(0.75, (t) => {
     const env = Math.min(1, t / 0.015) * Math.exp(-t * 4.5);
-    const f1 = Math.sin(2 * Math.PI * 523.25 * t); // C5
-    const f2 = Math.sin(2 * Math.PI * 659.25 * t); // E5
-    const f3 = Math.sin(2 * Math.PI * 783.99 * t); // G5
+    const f1 = Math.sin(2 * Math.PI * 523.25 * t);
+    const f2 = Math.sin(2 * Math.PI * 659.25 * t);
+    const f3 = Math.sin(2 * Math.PI * 783.99 * t);
     return env * (f1 * 0.28 + f2 * 0.24 + f3 * 0.22);
   })
 );
 
-// 4. Authentic KELANA buzzer alert pattern (rhythmic double-beep x3, soft-clipped)
+// 4. Authentic KELANA buzzer alert pattern
 writeWav(
   'buzzer-alert.wav',
-  makeBuf(1.9, (t) => {
+  makeBuf(2.1, (t) => {
     const cycle = t % 0.52;
     const beep1 = cycle >= 0.0 && cycle < 0.09;
     const beep2 = cycle >= 0.14 && cycle < 0.23;
     if (!beep1 && !beep2) return 0;
     const localT = beep1 ? cycle : cycle - 0.14;
     const env = Math.min(1, localT / 0.006) * Math.min(1, (0.09 - localT) / 0.008);
-    // Warm square-ish piezo harmonic at 2150 Hz
     const raw =
       Math.sin(2 * Math.PI * 2150 * t) * 0.7 +
       Math.sin(2 * Math.PI * 4300 * t) * 0.18;
@@ -103,7 +109,7 @@ writeWav(
   })
 );
 
-// 5. Mute click (gentle descending pip)
+// 5. Mute click
 writeWav(
   'mute.wav',
   makeBuf(0.24, (t) => {
@@ -113,7 +119,7 @@ writeWav(
   })
 );
 
-// 6. Clear / Aman chime (bright airy major 9th chord)
+// 6. Clear / Aman chime
 writeWav(
   'clear-chime.wav',
   makeBuf(1.1, (t) => {
@@ -126,23 +132,156 @@ writeWav(
   })
 );
 
-// 7. Seamless 45.0s gentle ambient synth bed (exact integer cycles at 45.0s -> zero click at loop boundary)
+// 7. Tree snap + heavy ground thud (Scene 2)
 writeWav(
-  'ambient-bed.wav',
-  makeBuf(45.0, (t, dur) => {
-    // Frequencies chosen so f * 45.0 is an exact integer -> mathematically seamless loop!
-    const f1 = 110.0;       // A2 (4950 cycles)
-    const f2 = 165.0;       // E3 (7425 cycles)
-    const f3 = 220.0;       // A3 (9900 cycles)
-    const f4 = 275.0;       // ~C#4 (12375 cycles)
-    const lfo = 0.55 + 0.45 * Math.sin((2 * Math.PI * 3 * t) / dur);
-    const pad =
-      Math.sin(2 * Math.PI * f1 * t) * 0.055 +
-      Math.sin(2 * Math.PI * f2 * t) * 0.038 +
-      Math.sin(2 * Math.PI * f3 * t) * 0.025 * lfo +
-      Math.sin(2 * Math.PI * f4 * t) * 0.014 * (1 - lfo * 0.4);
-    return pad;
+  'tree-fall.wav',
+  makeBuf(1.35, (t, _dur, i) => {
+    // Wood crackle at t = 0.0 .. 0.35
+    const crackEnv = t < 0.35 ? Math.exp(-t * 11) * (0.6 + 0.4 * Math.sin(t * 95)) : 0;
+    const crack = crackEnv * (hashNoise(i) * 0.45 + Math.sin(2 * Math.PI * 320 * t) * 0.2);
+    // Heavy low impact thud at t = 0.92
+    const dt = t - 0.92;
+    let thud = 0;
+    if (dt >= 0) {
+      const pitch = 115 * Math.exp(-dt * 9) + 38;
+      const body = Math.sin(2 * Math.PI * pitch * dt) * Math.exp(-dt * 7.5) * 0.65;
+      const rustle = hashNoise(i) * Math.exp(-dt * 12) * 0.28;
+      thud = body + rustle;
+    }
+    return crack + thud;
   })
 );
 
-console.log('Generated 7 WAV SFX files in', OUT_DIR);
+// 8. Scooter brake squeal / decel (Scene 2)
+writeWav(
+  'brake.wav',
+  makeBuf(0.72, (t, _dur, i) => {
+    const env = Math.min(1, t / 0.04) * Math.exp(-t * 4.2);
+    const f = 1480 - t * 620;
+    const squeal = Math.sin(2 * Math.PI * f * t) * 0.22 + Math.sin(2 * Math.PI * f * 1.5 * t) * 0.09;
+    const tire = hashNoise(i) * 0.11;
+    return env * (squeal + tire);
+  })
+);
+
+// 9. Cartoon emotion badge pop (`!` / `✓`)
+writeWav(
+  'pop.wav',
+  makeBuf(0.18, (t) => {
+    const env = Math.min(1, t / 0.005) * Math.exp(-t * 26);
+    const freq = 420 + Math.min(1, t / 0.06) * 520;
+    return env * Math.sin(2 * Math.PI * freq * t) * 0.48;
+  })
+);
+
+// 10. Smooth UI/camera transition whoosh
+writeWav(
+  'whoosh.wav',
+  makeBuf(0.45, (t, dur, i) => {
+    const norm = t / dur;
+    const env = Math.sin(norm * Math.PI);
+    const sweep = Math.sin(2 * Math.PI * (220 + norm * 480) * t) * 0.16;
+    const air = hashNoise(i) * 0.18 * (0.4 + 0.6 * Math.sin(norm * Math.PI));
+    return env * (sweep + air);
+  })
+);
+
+// 10b. Water splash + tire ripple for Scene 6B (Genangan SW3 Biru)
+writeWav(
+  'puddle-splash.wav',
+  makeBuf(1.1, (t, dur, i) => {
+    const env = Math.min(1, t / 0.03) * Math.exp(-t * 3.8);
+    const water = hashNoise(i) * (0.28 + 0.18 * Math.sin(t * 28));
+    const bubble = Math.sin(2 * Math.PI * (340 + 180 * Math.sin(t * 22)) * t) * 0.08;
+    return (water + bubble) * env * Math.min(1, (dur - t) / 0.05);
+  })
+);
+
+// 10c. Gentle localized rain patter for Scene 6C (LM393 rain sensor)
+writeWav(
+  'rain.wav',
+  makeBuf(5.5, (t, dur, i) => {
+    const fade = Math.min(1, t / 0.35, (dur - t) / 0.35);
+    const patter = hashNoise(i) * 0.22 + (hashNoise(i * 7 + 3) > 0.94 ? 0.35 : 0);
+    return patter * fade * 0.45;
+  })
+);
+
+// 11. Seamless 80.0s gentle ambient synth bed (exact integer cycles at 80.0s)
+writeWav(
+  'ambient-bed.wav',
+  makeBuf(80.0, (t, dur) => {
+    const f1 = 110.0; // A2 (8800 cycles)
+    const f2 = 165.0; // E3 (13200 cycles)
+    const f3 = 220.0; // A3 (17600 cycles)
+    const f4 = 275.0; // ~C#4 (22000 cycles)
+    const lfo = 0.55 + 0.45 * Math.sin((2 * Math.PI * 5 * t) / dur);
+    return (
+      Math.sin(2 * Math.PI * f1 * t) * 0.05 +
+      Math.sin(2 * Math.PI * f2 * t) * 0.035 +
+      Math.sin(2 * Math.PI * f3 * t) * 0.022 * lfo +
+      Math.sin(2 * Math.PI * f4 * t) * 0.014 * (1 - lfo * 0.4)
+    );
+  })
+);
+
+// 12. Upbeat 80.0s @ 120 BPM Tech Synth BGM Loop (40 bars = 80.000s, 50 ms end-to-end crossfade!)
+{
+  const dur = 80.0;
+  const totalSamples = Math.floor(dur * SR);
+  const fadeSamples = Math.floor(0.05 * SR); // 50 ms exact crossfade!
+  const bassFreqs = [131, 98, 110, 87];
+  const arpChords = [
+    [523, 659, 784, 1046],
+    [392, 494, 587, 784],
+    [440, 523, 659, 880],
+    [349, 440, 523, 698],
+  ];
+  const sampleAt = (t, i) => {
+    const beatSec = 0.5;
+    const stepSec = 0.25;
+    const beatIdx = Math.floor(t / beatSec);
+    const beatPos = t - beatIdx * beatSec;
+    const stepIdx = Math.floor(t / stepSec);
+    const stepPos = t - stepIdx * stepSec;
+    const chordIdx = Math.floor(t / 1.0) % 4;
+
+    const kickPitch = 128 * Math.exp(-beatPos * 26) + 46;
+    const kick = Math.sin(2 * Math.PI * kickPitch * beatPos) * Math.exp(-beatPos * 14) * 0.28;
+    const hat =
+      stepIdx % 2 === 1 && stepPos < 0.055
+        ? hashNoise(i) * Math.exp(-stepPos * 65) * 0.09
+        : 0;
+    const bassFreq = bassFreqs[chordIdx];
+    const bassEnv = Math.min(1, stepPos / 0.01) * Math.exp(-stepPos * 7.5);
+    const bass =
+      (Math.sin(2 * Math.PI * bassFreq * t) * 0.7 +
+        Math.sin(2 * Math.PI * bassFreq * 2 * t) * 0.25) *
+      bassEnv *
+      0.2;
+    const arpFreq = arpChords[chordIdx][stepIdx % 4];
+    const arpEnv = Math.min(1, stepPos / 0.008) * Math.exp(-stepPos * 10.5);
+    const arp =
+      (Math.sin(2 * Math.PI * arpFreq * t) * 0.72 +
+        Math.sin(2 * Math.PI * arpFreq * 2 * t) * 0.16) *
+      arpEnv *
+      0.16;
+    return kick + hat + bass + arp;
+  };
+
+  const out = new Float32Array(totalSamples);
+  for (let i = 0; i < totalSamples; i++) {
+    const sMain = sampleAt(i / SR, i);
+    if (i < fadeSamples) {
+      // 50 ms seamless crossfade from tail (80.0s + t) into head (t)
+      const alpha = i / fadeSamples;
+      const sTail = sampleAt(dur + i / SR, totalSamples + i);
+      out[i] = sTail * (1 - alpha) + sMain * alpha;
+    } else {
+      out[i] = sMain;
+    }
+  }
+  writeWav('bgm-loop.wav', out);
+}
+
+console.log('Generated 14 WAV audio files (SFX + 80s 50ms-crossfade BGM) in', OUT_DIR);

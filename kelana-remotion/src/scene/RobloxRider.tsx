@@ -18,6 +18,7 @@ interface RobloxRiderProps {
   frame: number;
   state: RiderState;
   palette: RiderPalette;
+  passengerPalette?: RiderPalette;
 }
 
 /**
@@ -30,16 +31,27 @@ interface RobloxRiderProps {
  * - Open-face commuter helmet with raised visor so expressions are 100% visible
  * - Proportioned blocky scooter + mounted 3D KELANA 6-button / 8-LED handlebar unit
  */
-export const RobloxRider: React.FC<RobloxRiderProps> = ({ frame, state, palette }) => {
+export const RobloxRider: React.FC<RobloxRiderProps> = ({
+  frame,
+  state,
+  palette,
+  passengerPalette,
+}) => {
   const faceTex = useMemo(
     () => getRobloxFaceTexture(state.expression, palette.skin),
     [state.expression, palette.skin]
   );
+  const passengerFaceTex = useMemo(
+    () => (passengerPalette ? getRobloxFaceTexture('FOCUSED', passengerPalette.skin) : null),
+    [passengerPalette]
+  );
 
   if (!state.visible) return null;
 
-  const bob = Math.sin(state.wheelSpin * 0.5) * 0.025;
-  const badgeBob = Math.sin(frame * 0.24) * 0.09;
+  // Gentle suspension bob ONLY during hero/slow movement, zero jitter in tight close-ups or stationary!
+  const speedBobAmp = state.handAction !== 'GRIP' || state.braking ? 0 : 0.01;
+  const bob = Math.sin(state.wheelSpin * 0.35) * speedBobAmp;
+  const badgeBob = Math.sin(frame * 0.14) * 0.05;
 
   // Chunky R6 right arm kinematics
   let rightArmRotX = 0.95;
@@ -47,6 +59,12 @@ export const RobloxRider: React.FC<RobloxRiderProps> = ({ frame, state, palette 
   if (state.handAction === 'PRESS_RED') {
     rightArmRotX = lerp(0.95, 1.06, state.handProgress);
     rightArmRotZ = lerp(0.14, 0.54, state.handProgress);
+  } else if (state.handAction === 'PRESS_YELLOW') {
+    rightArmRotX = lerp(0.95, 1.05, state.handProgress);
+    rightArmRotZ = lerp(0.14, 0.44, state.handProgress);
+  } else if (state.handAction === 'PRESS_BLUE') {
+    rightArmRotX = lerp(0.95, 1.05, state.handProgress);
+    rightArmRotZ = lerp(0.14, 0.36, state.handProgress);
   } else if (state.handAction === 'PRESS_GREEN') {
     rightArmRotX = lerp(0.95, 1.04, state.handProgress);
     rightArmRotZ = lerp(0.14, 0.34, state.handProgress);
@@ -66,6 +84,7 @@ export const RobloxRider: React.FC<RobloxRiderProps> = ({ frame, state, palette 
     <group
       position={[state.x, bob, state.z]}
       rotation={[state.pitch, state.yaw, state.lean]}
+      frustumCulled={false}
     >
       {/* ===================== PROPORTIONED BLOCKY ROBLOX SCOOTER ===================== */}
       <group>
@@ -210,6 +229,7 @@ export const RobloxRider: React.FC<RobloxRiderProps> = ({ frame, state, palette 
           frame={frame}
           ledMode={state.ledMode}
           pressedBtn={state.pressedBtn}
+          rainSensorActive={Boolean(state.rainSensorActive)}
           scale={0.86}
           position={[0, 1.52, -0.58]}
           rotation={[0.42, 0, 0]}
@@ -284,21 +304,28 @@ export const RobloxRider: React.FC<RobloxRiderProps> = ({ frame, state, palette 
           {/* Curved 2D Cartoon Roblox Face Decal wrapped cleanly on front (-Z) of cylinder! */}
           <mesh position={[0, -0.01, 0]}>
             <cylinderGeometry
-              args={[0.305, 0.305, 0.42, 28, 1, true, Math.PI - 0.76, 1.52]}
+              args={[0.312, 0.312, 0.42, 32, 1, true, Math.PI - 0.76, 1.52]}
             />
-            <meshBasicMaterial map={faceTex} side={THREE.DoubleSide} />
+            <meshBasicMaterial
+              key={state.expression}
+              map={faceTex}
+              side={THREE.FrontSide}
+              polygonOffset
+              polygonOffsetFactor={-2}
+              polygonOffsetUnits={-2}
+            />
           </mesh>
 
-          {/* Open-Face Rounded Commuter Helmet (Frames the cylindrical Roblox head cleanly!) */}
+          {/* Open-Face Rounded Commuter Helmet (Zero coplanar radius overlap between top dome & cheek wrap!) */}
           {/* Top dome */}
-          <mesh position={[0, 0.25, 0.01]} castShadow>
-            <cylinderGeometry args={[0.34, 0.36, 0.18, 24]} />
+          <mesh position={[0, 0.265, 0.01]} castShadow>
+            <cylinderGeometry args={[0.345, 0.368, 0.17, 24]} />
             <meshStandardMaterial color={palette.helmet} roughness={0.25} metalness={0.18} />
           </mesh>
           {/* Back & cheek wrap shell (open 140 deg in front so full cartoon face shines!) */}
-          <mesh position={[0, 0.02, 0]} castShadow>
+          <mesh position={[0, 0.01, 0]} castShadow>
             <cylinderGeometry
-              args={[0.355, 0.35, 0.48, 24, 1, false, -Math.PI * 0.62, Math.PI * 1.24]}
+              args={[0.342, 0.342, 0.45, 24, 1, false, -Math.PI * 0.62, Math.PI * 1.24]}
             />
             <meshStandardMaterial color={palette.helmet} roughness={0.25} metalness={0.18} />
           </mesh>
@@ -415,6 +442,117 @@ export const RobloxRider: React.FC<RobloxRiderProps> = ({ frame, state, palette 
           </group>
         ))}
       </group>
+
+      {/* ===================== OPTIONAL TANDEM PASSENGER (BONCENGAN — DEHAN) ===================== */}
+      {passengerPalette && passengerFaceTex && (
+        <group position={[0, 1.24, 0.86]}>
+          {/* Passenger Torso */}
+          <mesh position={[0, 0.5, 0]} rotation={[-0.08, 0, 0]} castShadow>
+            <boxGeometry args={[0.88, 0.88, 0.44]} />
+            <meshStandardMaterial color={passengerPalette.jacket} roughness={0.5} />
+          </mesh>
+          <mesh position={[0, 0.5, 0]} rotation={[-0.08, 0, 0]}>
+            <boxGeometry args={[0.9, 0.13, 0.46]} />
+            <meshStandardMaterial color={passengerPalette.jacketAccent} roughness={0.35} />
+          </mesh>
+
+          {/* Passenger Cylindrical Head + Open-Face Helmet (peek slightly left so face is visible!) */}
+          <group position={[-0.14, 1.24, -0.04]}>
+            <mesh castShadow>
+              <cylinderGeometry args={[0.29, 0.29, 0.42, 32]} />
+              <meshStandardMaterial color={passengerPalette.skin} roughness={0.45} />
+            </mesh>
+            <mesh position={[0, 0.245, 0]} castShadow>
+              <cylinderGeometry args={[0.2, 0.29, 0.07, 32]} />
+              <meshStandardMaterial color={passengerPalette.skin} roughness={0.45} />
+            </mesh>
+            <mesh position={[0, -0.01, 0]}>
+              <cylinderGeometry
+                args={[0.302, 0.302, 0.4, 32, 1, true, Math.PI - 0.76, 1.52]}
+              />
+              <meshBasicMaterial
+                map={passengerFaceTex}
+                side={THREE.FrontSide}
+                polygonOffset
+                polygonOffsetFactor={-2}
+                polygonOffsetUnits={-2}
+              />
+            </mesh>
+            <mesh position={[0, 0.255, 0.01]} castShadow>
+              <cylinderGeometry args={[0.335, 0.355, 0.16, 24]} />
+              <meshStandardMaterial color={passengerPalette.helmet} roughness={0.25} metalness={0.18} />
+            </mesh>
+            <mesh position={[0, 0.01, 0]} castShadow>
+              <cylinderGeometry
+                args={[0.33, 0.33, 0.44, 24, 1, false, -Math.PI * 0.62, Math.PI * 1.24]}
+              />
+              <meshStandardMaterial color={passengerPalette.helmet} roughness={0.25} metalness={0.18} />
+            </mesh>
+          </group>
+
+          {/* Passenger Left Arm resting on seat/driver waist */}
+          <group position={[-0.64, 0.76, -0.02]} rotation={[0.55, 0, -0.1]}>
+            <mesh position={[0, -0.26, 0]} castShadow>
+              <boxGeometry args={[0.4, 0.64, 0.4]} />
+              <meshStandardMaterial color={passengerPalette.jacket} roughness={0.5} />
+            </mesh>
+            <mesh position={[0, -0.68, 0]} castShadow>
+              <boxGeometry args={[0.39, 0.21, 0.39]} />
+              <meshStandardMaterial color={passengerPalette.skin} roughness={0.48} />
+            </mesh>
+          </group>
+
+          {/* Passenger Right Arm — holds glowing Smartphone showing KELANA Portal when passengerHoldingPhone=true! */}
+          <group
+            position={[0.64, 0.76, -0.02]}
+            rotation={[state.passengerHoldingPhone ? 1.18 : 0.55, 0, state.passengerHoldingPhone ? -0.35 : 0.1]}
+          >
+            <mesh position={[0, -0.26, 0]} castShadow>
+              <boxGeometry args={[0.4, 0.64, 0.4]} />
+              <meshStandardMaterial color={passengerPalette.jacket} roughness={0.5} />
+            </mesh>
+            <mesh position={[0, -0.68, 0]} castShadow>
+              <boxGeometry args={[0.39, 0.21, 0.39]} />
+              <meshStandardMaterial color={passengerPalette.skin} roughness={0.48} />
+            </mesh>
+            {state.passengerHoldingPhone && (
+              <group position={[0.02, -0.82, -0.14]} rotation={[-0.45, 0, 0]}>
+                <mesh castShadow>
+                  <boxGeometry args={[0.24, 0.42, 0.04]} />
+                  <meshStandardMaterial color="#0f172a" roughness={0.3} />
+                </mesh>
+                <mesh position={[0, 0, 0.024]}>
+                  <planeGeometry args={[0.2, 0.36]} />
+                  <meshBasicMaterial color="#0ea5e9" />
+                </mesh>
+                {/* Mini Portal red & green route bars on phone screen */}
+                <mesh position={[0, 0.08, 0.028]}>
+                  <planeGeometry args={[0.14, 0.04]} />
+                  <meshBasicMaterial color="#ef4444" />
+                </mesh>
+                <mesh position={[0, -0.04, 0.028]}>
+                  <planeGeometry args={[0.14, 0.04]} />
+                  <meshBasicMaterial color="#22c55e" />
+                </mesh>
+              </group>
+            )}
+          </group>
+
+          {/* Passenger Legs */}
+          {[-0.22, 0.22].map((lx, idx) => (
+            <group key={idx} position={[lx, 0.08, -0.02]} rotation={[0.92, 0, 0]}>
+              <mesh position={[0, -0.36, 0]} castShadow>
+                <boxGeometry args={[0.4, 0.78, 0.4]} />
+                <meshStandardMaterial color={passengerPalette.pants} roughness={0.72} />
+              </mesh>
+              <mesh position={[0, -0.78, 0.03]}>
+                <boxGeometry args={[0.405, 0.12, 0.44]} />
+                <meshStandardMaterial color="#ffffff" roughness={0.45} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      )}
     </group>
   );
 };

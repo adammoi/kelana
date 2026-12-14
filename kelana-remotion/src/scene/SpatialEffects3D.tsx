@@ -16,7 +16,7 @@ interface SpatialEffects3DProps {
 const TOWER_POS: [number, number, number] = [11.2, 0, -18.5];
 const CORRIDOR_CENTER_X = -3.88; // Middle of left carriageway (-0.9 .. -6.85)
 const CORRIDOR_WIDTH = 5.9;
-const CORRIDOR_LEN = 52.0;       // Spans z = -18.0 all the way back to z = +34.0!
+const CORRIDOR_LEN = 110.0;      // Spans z = -18.0 all the way back to z = +92.0!
 
 const MqttBeam: React.FC<{
   start: [number, number, number];
@@ -58,14 +58,14 @@ export const SpatialEffects3D: React.FC<SpatialEffects3DProps> = ({ frame, hazar
   const pinBob = Math.sin(frame * 0.12) * 0.28;
   const pinSpin = frame * 0.05;
 
-  const towerVisible =
-    hazard.pinScale > 0.01 ||
-    hazard.mqttPulse1Progress >= 0 ||
-    hazard.mqttPulse2Progress >= 0;
-  const towerScale = towerVisible ? Math.min(1, Math.max(hazard.pinScale, 0.85)) : 0;
+  const towerFade =
+    frame >= 370 && frame < 2290
+      ? Math.min(1, (frame - 370) / 25) * Math.min(1, (2290 - frame) / 25)
+      : 0;
+  const towerScale = towerFade;
 
-  // Scale hazard beacon slightly larger during high Bird's-Eye Map View (f=705..850) so it reads clearly on the map!
-  const mapBoost = frame >= 705 && frame <= 850 ? 1.45 : 1.0;
+  // Scale hazard beacon slightly larger during map transition
+  const mapBoost = frame >= 660 && frame <= 870 ? 1.45 : 1.0;
 
   return (
     <group>
@@ -205,10 +205,10 @@ export const SpatialEffects3D: React.FC<SpatialEffects3DProps> = ({ frame, hazar
               depthWrite={false}
             />
           </mesh>
-          {/* Animated warning chevron pulses sweeping along the 400m corridor */}
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((ci) => {
+          {/* Animated warning chevron pulses sweeping along the 110-unit 400m corridor */}
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((ci) => {
             const offsetZ =
-              CORRIDOR_LEN / 2 - 1.5 - ((frame * 0.28 + ci * 6.4) % (CORRIDOR_LEN - 2.0));
+              CORRIDOR_LEN / 2 - 1.5 - ((frame * 0.3 + ci * 7.8) % (CORRIDOR_LEN - 2.0));
             return (
               <mesh key={ci} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, offsetZ]}>
                 <planeGeometry args={[4.4, 0.6]} />

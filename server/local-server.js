@@ -96,7 +96,7 @@ function broadcastState(immediate = false) {
     pushSseNow();
     return;
   }
-  if (!sseTimer) sseTimer = setTimeout(pushSseNow, 250);
+  if (!sseTimer) sseTimer = setTimeout(pushSseNow, 350);
 }
 
 if (fs.existsSync(HISTORY_FILE)) {
@@ -434,7 +434,7 @@ function evaluateAlertForDevice(dev) {
   }
 }
 
-function handleReport(devId, obj, source = 'device', skipEval = false) {
+function handleReport(devId, obj, source = 'device', skipEval = false, skipHistory = false) {
   const now = Date.now();
   const type = normalizeType(obj.type);
   if (!type) return { ok: false, error: 'invalid type' };
@@ -530,11 +530,13 @@ function handleReport(devId, obj, source = 'device', skipEval = false) {
     }
   }
 
-  appendHistory({
-    time: new Date(now).toISOString(), category: target.type, status: target.state,
-    trust_pct: target.trust_pct, lat: target.lat, lon: target.lon, corridor: corridorOf(target.lat, target.lon),
-    reporter_id: devId, is_sim: isSim, speed_kmh: spd, rain_detected: rain,
-  });
+  if (!skipHistory) {
+    appendHistory({
+      time: new Date(now).toISOString(), category: target.type, status: target.state,
+      trust_pct: target.trust_pct, lat: target.lat, lon: target.lon, corridor: corridorOf(target.lat, target.lon),
+      reporter_id: devId, is_sim: isSim, speed_kmh: spd, rain_detected: rain,
+    });
+  }
 
   if (!skipEval) {
     for (const d of devices.values()) evaluateAlertForDevice(d);
@@ -750,13 +752,18 @@ function sendPhysicalCmd(devId, trackName, pts, speedKmh = 24, startM = 0) {
     physicalRouteWindows.delete(devId);
   }
   const dev = devices.get(devId);
+  const startHdg = compact.length >= 2
+    ? Math.round(bearingDeg(compact[0][0], compact[0][1], compact[1][0], compact[1][1]))
+    : 180;
   if (dev && compact.length >= 1) {
     dev.online = true;
     dev.sim_mode = true;
     dev.fix = true;
     dev.last_lat = compact[0][0];
     dev.last_lon = compact[0][1];
+    dev.last_hdg = startHdg;
     dev.last_spd = speedKmh;
+    dev.demo_alert_until = 0;
     dev.last_seen = Date.now();
   }
   mqttClient.publish(`kelana/v1/dev/${devId}/cmd`, JSON.stringify({
@@ -1022,6 +1029,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no',
       Connection: 'keep-alive',
     });
     res.write(': connected\n\n');
@@ -1234,7 +1242,7 @@ const server = http.createServer(async (req, res) => {
       const d1Start = Math.max(0, Math.round(hazM - 280));
       const d2FwdM = Math.min(totalM - 50, Math.round(hazM + 260));
       const d2RevStart = Math.max(0, Math.round(totalM - d2FwdM));
-      startSimulator(2, [rk], ['--no-random', '--dir-mode', 'opposite', '--start-m', `${d1Start},${d2FwdM}`]);
+      startSimulator(2, [rk], ['--no-random', '--dir-mode', 'mixed', '--start-m', `${d1Start},${d2FwdM}`]);
       if (physDevs[0]) sendPhysicalCmd(physDevs[0], rk, pts, 24, d1Start);
       if (physDevs[1]) sendPhysicalCmd(physDevs[1], `${rk}_rev`, revPts, 24, d2RevStart);
       const spot = samplePointAtDist(pts, hazM);
@@ -1324,80 +1332,226 @@ const server = http.createServer(async (req, res) => {
     activeTracks = [];
     return sendJson(res, 200, { ok: true, running: false, scenario: '', activeTracks: [] });
   }
+  function getDemoRoute() {
+    const routes = loadRoutesFile();
+    const keys = Object.keys(routes).filter((k) => Array.isArray(routes[k]?.waypoints) && routes[k].waypoints.length >= 2);
+    if (!keys.length) return null;
+    const activeValid = activeRouteId && routes[activeRouteId]?.waypoints?.length >= 2 && calcPathKm(routes[activeRouteId].waypoints) <= 6.5;
+    const rid = routes.demo_merr_pameran?.waypoints?.length >= 2
+      ? 'demo_merr_pameran'
+      : (activeValid ? activeRouteId : keys[0]);
+    const pts = routes[rid].waypoints;
+    const totalM = Math.max(300, calcPathKm(pts) * 1000);
+    return { rid, name: routes[rid].name || rid, pts, totalM };
+  }
+  function pointAtPct(pts, pct) {
+    const totalM = Math.max(300, calcPathKm(pts) * 1000);
+    const distM = Math.round(totalM * Math.max(0.02, Math.min(0.95, pct)));
+    return { distM, ...samplePointAtDist(pts, distM) };
+  }
+  function seedDeviceForPreset(devId, pts, distM, dir, speedKmh) {
+    const pt = samplePointAtDist(pts, distM);
+    const hdg = dir === 1 ? pt.hdg : (pt.hdg + 180) % 360;
+    const now = Date.now();
+    const prev = devices.get(devId) || { id: devId };
+    devices.set(devId, {
+      ...prev,
+      id: devId,
+      online: true,
+      sim: true,
+      sim_mode: true,
+      fix: true,
+      sat: 10,
+      rssi: -58,
+      fw: 'sim-0.4.0',
+      q: 0,
+      last_lat: pt.lat,
+      last_lon: pt.lon,
+      last_hdg: hdg,
+      last_spd: speedKmh,
+      demo_alert_until: 0,
+      last_seen: now,
+    });
+  }
+  function seedExhibitionChaosPoints() {
+    const pool = [
+      { lat: -7.3025, lon: 112.7380, hdg: 5,   cats: ['MACET', 'HALANGAN'] },
+      { lat: -7.2896, lon: 112.7393, hdg: 185, cats: ['MACET', 'HUJAN'] },
+      { lat: -7.2855, lon: 112.7812, hdg: 0,   cats: ['GENANGAN', 'MACET'] },
+      { lat: -7.2654, lon: 112.7420, hdg: 355, cats: ['MACET', 'HALANGAN'] },
+      { lat: -7.2912, lon: 112.7125, hdg: 90,  cats: ['HALANGAN', 'MACET'] },
+      { lat: -7.2794, lon: 112.7640, hdg: 270, cats: ['GENANGAN', 'HUJAN'] },
+      { lat: -7.2480, lon: 112.7765, hdg: 85,  cats: ['GENANGAN', 'HALANGAN'] },
+      { lat: -7.2932, lon: 112.7528, hdg: 180, cats: ['MACET', 'HUJAN'] },
+      { lat: -7.2588, lon: 112.7388, hdg: 175, cats: ['MACET'] },
+      { lat: -7.3265, lon: 112.7685, hdg: 95,  cats: ['GENANGAN', 'MACET'] },
+      { lat: -7.2315, lon: 112.7785, hdg: 15,  cats: ['HUJAN', 'HALANGAN'] },
+      { lat: -7.2835, lon: 112.7322, hdg: 350, cats: ['MACET', 'HALANGAN'] },
+    ];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const targetCount = 6 + Math.floor(Math.random() * 3); // 6..8 titik ringan anti-lag
+    const chosen = pool.slice(0, targetCount);
+    const mustCats = ['HALANGAN', 'MACET', 'GENANGAN', 'HUJAN'];
+    let confirmed = 0, pending = 0;
+    chosen.forEach((spot, idx) => {
+      const type = idx < mustCats.length ? mustCats[idx] : spot.cats[Math.floor(Math.random() * spot.cats.length)];
+      const jLat = Number((spot.lat + (Math.random() - 0.5) * 0.0007).toFixed(6));
+      const jLon = Number((spot.lon + (Math.random() - 0.5) * 0.0007).toFixed(6));
+      const hdg = (spot.hdg + Math.round((Math.random() - 0.5) * 16) + 360) % 360;
+      const isRain = type === 'HUJAN' || type === 'GENANGAN';
+      const makeConfirmed = idx < 4 || Math.random() < 0.65;
+      const rep1 = `kl-sby${String(10 + idx * 2).padStart(2, '0')}`;
+      handleReport(rep1, { type, lat: jLat, lon: jLon, hdg, spd: 10, rain: isRain, sim: true }, 'device', true, true);
+      if (makeConfirmed) {
+        const rep2 = `kl-sby${String(11 + idx * 2).padStart(2, '0')}`;
+        handleReport(rep2, { type, lat: jLat + 0.00006, lon: jLon - 0.00005, hdg, spd: 12, rain: isRain, sim: true }, 'device', true, true);
+        confirmed++;
+      } else {
+        pending++;
+      }
+    });
+    return { count: chosen.length, confirmed, pending };
+  }
   if (method === 'POST' && p === '/api/admin/exhibition-chaos') {
     stopSimulator(false);
     hazards.clear();
     activeScenarioId = '';
     activeTracks = [];
     runtimeConfig.ttl.scale = 1.0;
-
-    // 24 titik arteri nyata Surabaya (di luar titik start demo Sambikerep/Surabaya Barat)
-    const pool = [
-      { lat: -7.3025, lon: 112.7380, hdg: 5,   cats: ['MACET', 'HALANGAN'] },   // Jl. Ahmad Yani (Wonokromo)
-      { lat: -7.2896, lon: 112.7393, hdg: 185, cats: ['MACET', 'HUJAN'] },      // Jl. Raya Darmo (Tegalsari)
-      { lat: -7.2855, lon: 112.7812, hdg: 0,   cats: ['GENANGAN', 'MACET'] },   // MERR Soekarno (Sukolilo)
-      { lat: -7.2654, lon: 112.7420, hdg: 355, cats: ['MACET', 'HALANGAN'] },   // Jl. Basuki Rahmat (Genteng)
-      { lat: -7.2912, lon: 112.7125, hdg: 90,  cats: ['HALANGAN', 'MACET'] },   // Jl. Mayjen Sungkono (Dukuh Pakis)
-      { lat: -7.2794, lon: 112.7640, hdg: 270, cats: ['GENANGAN', 'HUJAN'] },   // Jl. Raya Kertajaya (Gubeng)
-      { lat: -7.2480, lon: 112.7765, hdg: 85,  cats: ['GENANGAN', 'HALANGAN'] },// Jl. Kenjeran (Tambaksari)
-      { lat: -7.2932, lon: 112.7528, hdg: 180, cats: ['MACET', 'HUJAN'] },      // Jl. Raya Ngagel (Wonokromo)
-      { lat: -7.2588, lon: 112.7388, hdg: 175, cats: ['MACET'] },               // Jl. Tunjungan (Genteng)
-      { lat: -7.3265, lon: 112.7685, hdg: 95,  cats: ['GENANGAN', 'MACET'] },   // Jl. Rungkut Industri (Rungkut)
-      { lat: -7.2315, lon: 112.7785, hdg: 15,  cats: ['HUJAN', 'HALANGAN'] },   // Jl. Kedung Cowek (Kenjeran)
-      { lat: -7.2835, lon: 112.7322, hdg: 350, cats: ['MACET', 'HALANGAN'] },   // Jl. Diponegoro (Wonokromo)
-      { lat: -7.2868, lon: 112.6952, hdg: 88,  cats: ['MACET', 'HALANGAN'] },   // Jl. HR Muhammad (Dukuh Pakis)
-      { lat: -7.3168, lon: 112.6945, hdg: 245, cats: ['GENANGAN', 'HUJAN'] },   // Jl. Raya Wiyung (Wiyung)
-      { lat: -7.2725, lon: 112.7518, hdg: 10,  cats: ['MACET', 'HUJAN'] },      // Jl. Raya Gubeng (Gubeng)
-      { lat: -7.2652, lon: 112.7485, hdg: 85,  cats: ['MACET'] },               // Jl. Pemuda (Genteng)
-      { lat: -7.2821, lon: 112.7418, hdg: 265, cats: ['HALANGAN', 'MACET'] },   // Jl. Dr. Soetomo (Tegalsari)
-      { lat: -7.2372, lon: 112.7415, hdg: 92,  cats: ['GENANGAN', 'MACET'] },   // Jl. Kembang Jepun (Pabean Cantian)
-      { lat: -7.2165, lon: 112.7285, hdg: 175, cats: ['HUJAN', 'GENANGAN'] },   // Jl. Perak Barat (Krembangan)
-      { lat: -7.3342, lon: 112.7822, hdg: 180, cats: ['GENANGAN', 'HUJAN'] },   // MERR Gunung Anyar (Gunung Anyar)
-      { lat: -7.3185, lon: 112.7525, hdg: 90,  cats: ['MACET', 'HALANGAN'] },   // Jl. Raya Jemursari (Tenggilis Mejoyo)
-      { lat: -7.3112, lon: 112.7385, hdg: 180, cats: ['MACET', 'GENANGAN'] },   // Jl. Raya Margorejo (Wonocolo)
-      { lat: -7.2882, lon: 112.7685, hdg: 270, cats: ['MACET', 'HUJAN'] },      // Jl. Raya Manyar (Sukolilo)
-      { lat: -7.2842, lon: 112.7755, hdg: 85,  cats: ['GENANGAN', 'MACET'] },   // Jl. Raya Klampis (Sukolilo)
-    ];
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
-    const targetCount = 14 + Math.floor(Math.random() * 5); // 14..18 titik acak
-    const chosen = pool.slice(0, targetCount);
-    const mustCats = ['HALANGAN', 'MACET', 'GENANGAN', 'HUJAN'];
-    let confirmed = 0;
-    let pending = 0;
-
-    chosen.forEach((spot, idx) => {
-      const type = idx < mustCats.length
-        ? mustCats[idx]
-        : spot.cats[Math.floor(Math.random() * spot.cats.length)];
-      const jLat = Number((spot.lat + (Math.random() - 0.5) * 0.0009).toFixed(6));
-      const jLon = Number((spot.lon + (Math.random() - 0.5) * 0.0009).toFixed(6));
-      const hdg = (spot.hdg + Math.round((Math.random() - 0.5) * 20) + 360) % 360;
-      const isRain = type === 'HUJAN' || type === 'GENANGAN';
-      const makeConfirmed = idx < 4 || Math.random() < 0.7;
-
-      const rep1 = `kl-sby${String(10 + idx * 2).padStart(2, '0')}`;
-      handleReport(rep1, { type, lat: jLat, lon: jLon, hdg, spd: 8 + Math.round(Math.random() * 18), rain: isRain, sim: true }, 'device', true);
-      if (makeConfirmed) {
-        const rep2 = `kl-sby${String(11 + idx * 2).padStart(2, '0')}`;
-        handleReport(rep2, { type, lat: jLat + 0.00008, lon: jLon - 0.00006, hdg, spd: 10 + Math.round(Math.random() * 15), rain: isRain, sim: true }, 'device', true);
-        confirmed++;
-      } else {
-        pending++;
-      }
-    });
-
+    const stats = seedExhibitionChaosPoints();
     for (const d of devices.values()) evaluateAlertForDevice(d);
     broadcastState(true);
     return sendJson(res, 200, {
       ok: true,
-      count: chosen.length,
-      confirmed,
-      pending,
+      ...stats,
       ttlScale: runtimeConfig.ttl.scale,
       hazards: serializeHazards(),
+      config: runtimeConfig,
+    });
+  }
+  if (method === 'POST' && p === '/api/admin/exhibition/preset') {
+    const b = await readJsonBody(req);
+    const preset = String(b.preset || 'reset').trim();
+    const demoRoute = getDemoRoute();
+    if (!demoRoute) return sendJson(res, 400, { ok: false, error: 'Belum ada rute tersimpan.' });
+    const { rid, name: routeName, pts, totalM } = demoRoute;
+    const onlinePhys = Array.from(devices.values()).filter((d) => !d.id.startsWith('sim-') && d.online).map((d) => d.id).sort();
+    const clearCorridorHazards = () => {
+      for (const [hid, h] of hazards.entries()) {
+        const proj = projectOntoPolyline(pts, h.lat, h.lon);
+        if (proj && proj.crossM <= 160) hazards.delete(hid);
+      }
+    };
+    const confirmOnRoute = (type, pct, repTag) => {
+      const pt = pointAtPct(pts, pct);
+      const isRain = type === 'HUJAN' || type === 'GENANGAN';
+      handleReport(`exh-${repTag}-1`, { type, lat: pt.lat, lon: pt.lon, hdg: pt.hdg, spd: 4, rain: isRain, sim: true }, 'device', true, true);
+      handleReport(`exh-${repTag}-2`, { type, lat: pt.lat + 0.00005, lon: pt.lon - 0.00004, hdg: pt.hdg, spd: 5, rain: isRain, sim: true }, 'device', true, true);
+      return pt;
+    };
+
+    let message = '';
+    let simStarted = false;
+    stopSimulator(false);
+
+    if (preset === 'reset') {
+      hazards.clear();
+      activeScenarioId = '';
+      activeTracks = [];
+      runtimeConfig.ttl.scale = 1.0;
+      const stats = seedExhibitionChaosPoints();
+      for (const devId of onlinePhys) {
+        sendPhysicalCmd(devId, rid, pts, 0, 0);
+      }
+      message = `Reset Pameran: ${stats.count} titik Surabaya aktif${onlinePhys.length ? ` & ${onlinePhys.length} ESP32 siap di garis start ${routeName}` : ''}.`;
+    } else if (preset === 'anti_hoax') {
+      const startM = Math.round(totalM * 0.35);
+      if (onlinePhys.length < 2) {
+        startSimulator(1, [rid], ['--no-random', '--dir-mode', 'same', '--start-m', `${startM}`]);
+        seedDeviceForPreset('sim-01', pts, startM, 1, 0);
+        simStarted = true;
+      }
+      clearCorridorHazards();
+      activeRouteId = rid;
+      activeTracks = [pts];
+      onlinePhys.slice(0, 2).forEach((devId) => sendPhysicalCmd(devId, rid, pts, 0, startM));
+      message = 'Uji Anti-Hoax siap: tekan SW1 Merah di ESP32 #1 (50%), lalu ESP32 #2 (100%).';
+    } else if (preset === 'same_vs_opp') {
+      const spot = pointAtPct(pts, 0.5);
+      const d1M = Math.max(0, Math.round(spot.distM - 240));
+      const d2FwdM = Math.min(Math.round(totalM - 50), Math.round(spot.distM + 240));
+      const d2RevStart = Math.max(0, Math.round(totalM - d2FwdM));
+      const revPts = [...pts].reverse();
+      if (onlinePhys.length === 1) {
+        startSimulator(1, [rid], ['--no-random', '--dir-mode', 'opposite', '--start-m', `${d2FwdM}`]);
+        seedDeviceForPreset('sim-01', pts, d2FwdM, -1, 24);
+        simStarted = true;
+      } else if (onlinePhys.length === 0) {
+        startSimulator(2, [rid], ['--no-random', '--dir-mode', 'mixed', '--start-m', `${d1M},${d2FwdM}`]);
+        seedDeviceForPreset('sim-01', pts, d1M, 1, 24);
+        seedDeviceForPreset('sim-02', pts, d2FwdM, -1, 24);
+        simStarted = true;
+      }
+      clearCorridorHazards();
+      activeRouteId = rid;
+      activeTracks = [pts];
+      Object.assign(runtimeConfig.alert, { nearRadiusM: 400, nearConeDeg: 35, sameDirTolDeg: 50, routeAware: true });
+      confirmOnRoute('HALANGAN', 0.5, 'svo');
+      if (onlinePhys.length >= 2) {
+        sendPhysicalCmd(onlinePhys[0], rid, pts, 24, d1M);
+        sendPhysicalCmd(onlinePhys[1], `${rid}_rev`, revPts, 24, d2RevStart);
+      } else if (onlinePhys.length === 1) {
+        sendPhysicalCmd(onlinePhys[0], rid, pts, 24, d1M);
+      }
+      message = 'Adu Searah vs Lawan aktif: Unit #1 (240 m searah) ALERT 5 Hz, Unit #2 (berlawanan) tetap HIJAU.';
+    } else if (preset === 'route_8led') {
+      const startM = Math.round(totalM * 0.15);
+      if (!onlinePhys.length) {
+        startSimulator(1, [rid], ['--no-random', '--dir-mode', 'same', '--start-m', `${startM}`]);
+        seedDeviceForPreset('sim-01', pts, startM, 1, 18);
+        simStarted = true;
+      }
+      clearCorridorHazards();
+      activeRouteId = rid;
+      activeTracks = [pts];
+      runtimeConfig.alert.routeAware = true;
+      confirmOnRoute('HUJAN', 0.30, 'r8_huj');
+      confirmOnRoute('GENANGAN', 0.45, 'r8_gen');
+      confirmOnRoute('MACET', 0.60, 'r8_mac');
+      confirmOnRoute('HALANGAN', 0.75, 'r8_hal');
+      onlinePhys.slice(0, 2).forEach((devId) => sendPhysicalCmd(devId, rid, pts, 18, startM));
+      message = `Push 8-LED Rute (${routeName}): Hujan, Genangan, Macet, dan Halangan tampil di segmen LED.`;
+    } else if (preset === 'all_cats') {
+      clearCorridorHazards();
+      activeRouteId = rid;
+      activeTracks = [pts];
+      confirmOnRoute('HALANGAN', 0.25, 'ac_hal');
+      confirmOnRoute('MACET', 0.45, 'ac_mac');
+      confirmOnRoute('GENANGAN', 0.65, 'ac_gen');
+      confirmOnRoute('HUJAN', 0.80, 'ac_huj');
+      onlinePhys.slice(0, 2).forEach((devId) => sendPhysicalCmd(devId, rid, pts, 0, 0));
+      message = `Uji 4 Kategori aktif di rute ${routeName} (25%–80%).`;
+    } else {
+      return sendJson(res, 400, { ok: false, error: 'Preset pameran tidak dikenal.' });
+    }
+
+    activeScenarioId = preset === 'reset' ? '' : `exh_${preset}`;
+    for (const d of devices.values()) evaluateAlertForDevice(d);
+    broadcastState(true);
+    return sendJson(res, 200, {
+      ok: true,
+      preset,
+      running: simStarted,
+      message,
+      routeId: rid,
+      routeName,
+      activeTracks,
+      hazards: serializeHazards(),
+      devices: Array.from(devices.values()),
+      route_preview: buildRouteStatusPreview(),
       config: runtimeConfig,
     });
   }

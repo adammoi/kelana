@@ -2,13 +2,14 @@
   "name": "kelana-remotion",
   "version": "1.0.0",
   "private": true,
-  "description": "KELANA 3D Roblox-style 16:9 45s seamless loop exhibition video built with Remotion + Three.js",
+  "description": "KELANA 3D Roblox-style 16:9 80s seamless loop exhibition video built with Remotion + Three.js",
   "scripts": {
     "studio": "remotion studio src/index.ts",
     "sfx": "node scripts/generate-sfx.mjs",
     "typecheck": "tsc --noEmit",
     "still": "remotion still src/index.ts KelanaPameran out/preview.png --gl=angle",
     "render": "remotion render src/index.ts KelanaPameran out/kelana-pameran-1080p.mp4 --gl=angle --concurrency=6 --crf=18",
+    "render:laptop": "remotion render src/index.ts KelanaPameran out/kelana-pameran-1080p.mp4 --gl=angle --concurrency=2 --crf=18",
     "render:silent": "remotion render src/index.ts KelanaPameranSilent out/kelana-pameran-silent-1080p.mp4 --gl=angle --concurrency=6 --crf=18",
     "render:rog": "remotion render src/index.ts KelanaPameran out/kelana-pameran-1080p.mp4 --gl=angle --concurrency=8 --crf=16"
   },

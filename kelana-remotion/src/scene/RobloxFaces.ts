@@ -207,6 +207,8 @@ export function getRobloxFaceTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   textureCache.set(key, tex);
   return tex;

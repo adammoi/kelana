@@ -1,4 +1,51 @@
 {
+  "demo_merr_pameran": {
+    "name": "Demo Pameran: MERR Soekarno (ITS - Kedung Baruk)",
+    "wilayah": "Surabaya Timur",
+    "distance_km": 2.51,
+    "waypoints": [
+      [
+        -7.2812,
+        112.78098
+      ],
+      [
+        -7.2834,
+        112.781
+      ],
+      [
+        -7.28567,
+        112.78101
+      ],
+      [
+        -7.2882,
+        112.78082
+      ],
+      [
+        -7.29066,
+        112.78065
+      ],
+      [
+        -7.29227,
+        112.78092
+      ],
+      [
+        -7.29585,
+        112.78196
+      ],
+      [
+        -7.29731,
+        112.78205
+      ],
+      [
+        -7.29937,
+        112.78199
+      ],
+      [
+        -7.30366,
+        112.78149
+      ]
+    ]
+  },
   "merr_pens_timur": {
     "name": "Surabaya Timur (PENS - ITS - MERR - Rungkut)",
     "wilayah": "Surabaya Timur",

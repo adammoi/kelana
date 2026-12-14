@@ -110,7 +110,7 @@ async function runCrowdMode(client) {
     const routeKey = routeKeys[i % routeKeys.length];
     const waypoints = ROUTES[routeKey].waypoints;
     const metrics = routeMetrics[routeKey];
-    const dir = DIR_MODE === 'same' ? 1 : (DIR_MODE === 'opposite' ? (i === 0 ? 1 : -1) : (i % 2 === 0 ? 1 : -1));
+    const dir = DIR_MODE === 'same' ? 1 : (DIR_MODE === 'opposite' ? -1 : (i % 2 === 0 ? 1 : -1));
     let distM;
     if (START_M_LIST.length > 0 && Number.isFinite(START_M_LIST[i])) {
       distM = Math.max(0, Math.min(metrics.totalM, START_M_LIST[i]));

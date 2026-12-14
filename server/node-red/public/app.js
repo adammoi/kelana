@@ -264,13 +264,13 @@
     if (!Number.isFinite(la) || !Number.isFinite(lo)) return 'Kota Surabaya';
     const key = `${la.toFixed(4)},${lo.toFixed(4)}`;
     if (addressCache.has(key)) return addressCache.get(key);
-    // Kick off real OpenStreetMap road lookup in background so exact street name fills in automatically
-    requestRealGeocode(key, la, lo);
     let best = null, bestDist = Infinity;
     for (const s of CITY_STREETS) { const d = haversineMeters(la, lo, s.lat, s.lon); if (d < bestDist) { bestDist = d; best = s; } }
     if (best && bestDist <= 450) {
       return `${best.addr}${bestDist > 120 ? ` (\u00b1${Math.round(bestDist)} m)` : ''}`;
     }
+    // Kick off OSM road lookup only when far outside local CITY_STREETS lookup (reduces server load)
+    requestRealGeocode(key, la, lo);
     return `Kec. ${nearestKecamatanName(la, lo)}, ${wilayahSurabaya(la, lo)}`;
   }
 
@@ -351,11 +351,30 @@
     return String(d?.id || '').startsWith('sim-');
   }
 
+  const DEVICE_PALETTE = ['#16a34a', '#2563eb', '#ea580c', '#9333ea', '#0891b2', '#db2777'];
+  const deviceColorMap = new Map();
+  function getDeviceColor(devId) {
+    const id = String(devId || '');
+    if (!id) return DEVICE_PALETTE[0];
+    if (!deviceColorMap.has(id)) {
+      deviceColorMap.set(id, DEVICE_PALETTE[deviceColorMap.size % DEVICE_PALETTE.length]);
+    }
+    return deviceColorMap.get(id);
+  }
+
   function createNodeMarkerIcon(d, hasAlert = false) {
-    const isPhys = !isVirtualSim(d), bg = isPhys ? '#10b981' : '#0ea5e9', stationary = isNodeStationary(d), hdg = Number(d.last_hdg ?? d.hdg ?? 0);
+    const color = getDeviceColor(d.id);
+    const stationary = isNodeStationary(d), hdg = Number(d.last_hdg ?? d.hdg ?? 0);
     const inner = stationary ? '<span style="width:8px;height:8px;border-radius:50%;background:#fff;display:block;"></span>' : `<svg width="13" height="13" viewBox="0 0 24 24" fill="#fff" style="transform:rotate(${hdg}deg);"><polygon points="12 3 19 20 12 16 5 20 12 3"/></svg>`;
-    const alertRing = hasAlert ? 'outline:4px solid rgba(239,68,68,0.68);box-shadow:0 0 0 2px #dc2626;' : '';
-    return L.divIcon({ className: 'kelana-node-puck', html: `<div style="width:24px;height:24px;border-radius:50%;background:${bg};border:2px solid #fff;display:flex;align-items:center;justify-content:center;${alertRing}">${inner}</div>`, iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12] });
+    const alertRing = hasAlert ? 'outline:3px solid #dc2626;' : '';
+    const shortId = escHtml(String(d.id || '').replace(/^kl-/, ''));
+    return L.divIcon({
+      className: 'kelana-node-puck',
+      html: `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:26px;height:26px;border-radius:50%;background:${color};border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;${alertRing}">${inner}</div><span class="node-map-lbl" style="border-color:${color};">${shortId}</span></div>`,
+      iconSize: [44, 40],
+      iconAnchor: [22, 13],
+      popupAnchor: [0, -12]
+    });
   }
 
   function createHazardMarkerIcon(meta, trustPct) {
@@ -411,7 +430,8 @@
           const stationary = isNodeStationary(d), hdgRound = stationary ? 'null' : String(Math.round(Number(d.last_hdg ?? d.hdg)));
           const al = d.last_alert;
           const hasAlert = Boolean(al && (al.state === 'PENDING' || al.state === 'CONFIRMED'));
-          const iconSig = `${virtual ? 1 : 0}|${stationary ? 'S' : hdgRound}|${hasAlert ? 1 : 0}`;
+          const devColor = getDeviceColor(d.id);
+          const iconSig = `${devColor}|${stationary ? 'S' : hdgRound}|${hasAlert ? 1 : 0}`;
           const hdgTxt = stationary ? 'Berhenti' : `${hdgRound}\u00b0`;
           const unitLbl = virtual ? 'Unit Simulasi' : (d.sim_mode ? 'ESP32 Fisik (Mode Rute)' : 'Perangkat Fisik ESP32');
           const turnTxt = al?.turn && al.turn !== 'LURUS' ? ` \u00b7 BELOK ${al.turn}` : '';
@@ -699,6 +719,8 @@
     await fetch('/api/admin/scenarios/stop', { method: 'POST', signal: ctrl.signal }).catch(() => {});
     clearTimeout(timer);
     state.simRunning = false;
+    activeExhPreset = '';
+    document.querySelectorAll('.exhibition-deck [data-exh-preset]').forEach(b => b.classList.remove('is-active'));
     state.activeTracks = [];
     state.hazards = state.hazards.filter(h => !h.sim && !String(h.reporter_id || '').startsWith('sim-'));
     renderAdminTracks();
@@ -735,6 +757,48 @@
       if (btn) btn.disabled = false;
       updateSimulatorUI();
       showScenarioFeedback('Server lokal tidak merespons.', true);
+    }
+  }
+
+  let activeExhPreset = '';
+  async function runExhibitionPreset(preset, btn) {
+    const deckBtns = document.querySelectorAll('.exhibition-deck [data-exh-preset]');
+    deckBtns.forEach(b => { b.disabled = true; });
+    try {
+      const res = await fetch('/api/admin/exhibition/preset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preset })
+      });
+      const data = res.ok ? await res.json() : null;
+      if (data && data.ok) {
+        activeExhPreset = preset === 'reset' ? '' : preset;
+        deckBtns.forEach(b => b.classList.toggle('is-active', b.dataset.exhPreset === activeExhPreset));
+        state.simRunning = Boolean(data.running);
+        state.activeTracks = Array.isArray(data.activeTracks) ? data.activeTracks : [];
+        if (Array.isArray(data.hazards)) state.hazards = data.hazards;
+        if (Array.isArray(data.devices)) state.devices = data.devices;
+        if (data.route_preview) state.routePreview = data.route_preview;
+        if (data.config) state.runtimeConfig = data.config;
+        renderAdminTracks();
+        renderAll();
+        syncRuntimeConfigUI();
+        if (adminMap && state.activeTracks.length && typeof L !== 'undefined') {
+          try {
+            const b = L.latLngBounds(state.activeTracks[0]);
+            if (b.isValid()) adminMap.fitBounds(b.pad(0.18), { duration: 0.45 });
+          } catch {}
+        }
+        showScenarioFeedback(data.message || `Preset ${preset} aktif.`);
+        fetchRouteIntelligence();
+        setTimeout(() => fetchTelemetry(true), 250);
+      } else {
+        showScenarioFeedback(data?.error || 'Gagal menjalankan preset pameran.', true);
+      }
+    } catch {
+      showScenarioFeedback('Server tidak merespons untuk preset pameran.', true);
+    } finally {
+      deckBtns.forEach(b => { b.disabled = false; });
     }
   }
 
@@ -953,6 +1017,7 @@
     const physOnlineCnt = state.devices.filter(d => !isVirtualSim(d) && d.online).length;
     const devBtn = document.getElementById('admin-device-drawer-btn');
     if (devBtn) devBtn.textContent = physOnlineCnt > 0 ? `Perangkat (${physOnlineCnt})` : 'Perangkat';
+    renderExhDeviceDock();
     updateScenarioGuide();
     if (!document.getElementById('device-floating-panel')?.classList.contains('hidden')) renderDemoDevices();
 
@@ -1935,6 +2000,51 @@
   document.getElementById('admin-theme-toggle-btn').addEventListener('click', () => applyTheme(state.theme === 'dark' ? 'light' : 'dark'));
   document.getElementById('recenter-map-btn').addEventListener('click', () => publicMap && publicMap.flyTo(SURABAYA_CENTER, CITY_ZOOM, { duration: 0.65 }));
 
+  let lastExhDockSig = '';
+  function renderExhDeviceDock() {
+    const body = document.getElementById('exh-device-dock-body');
+    const hint = document.getElementById('exh-dock-hint');
+    if (!body) return;
+    const allOnline = state.devices.filter(d => d.online);
+    const phys = allOnline.filter(d => !isVirtualSim(d));
+    const sims = allOnline.filter(d => isVirtualSim(d));
+    const shown = phys.length ? phys.slice(0, 2) : sims.slice(0, 2);
+    if (hint) {
+      hint.textContent = phys.length
+        ? `${phys.length} ESP32 Fisik`
+        : (sims.length ? `${sims.length} Sim (ESP32 Offline)` : 'Menunggu Unit');
+    }
+    const sig = JSON.stringify(shown.map(d => [d.id, getDeviceColor(d.id), d.sim_mode, d.last_alert?.state, d.last_alert?.type, d.last_alert?.dist, d.last_alert?.rleds, d.last_alert?.dev_seg, Math.round(Number(d.last_spd || 0))]));
+    if (sig === lastExhDockSig) return;
+    lastExhDockSig = sig;
+    if (!shown.length) {
+      body.innerHTML = '<div class="card-hint">Belum ada unit online. Klik <strong>2. Searah vs Lawan</strong> atau nyalakan ESP32.</div>';
+      return;
+    }
+    body.innerHTML = shown.map(d => {
+      const isPhys = !isVirtualSim(d);
+      const devColor = getDeviceColor(d.id);
+      const ledInfo = decodeDeviceLedState(d);
+      const ledDots = ledInfo.leds.map(px => `<div class="led-px ${px.cls}" style="background:${px.bg};" title="${escHtml(px.tip)}">${px.num}</div>`).join('');
+      const hasPos = typeof d.last_lat === 'number' && typeof d.last_lon === 'number' && (Math.abs(d.last_lat) >= 0.01 || Math.abs(d.last_lon) >= 0.01);
+      const focusBtn = hasPos ? `<button type="button" class="btn-preset-sm" data-exh-focus="${escHtml(d.id)}" data-lat="${d.last_lat}" data-lon="${d.last_lon}">Fokus</button>` : '';
+      const clearBtn = isPhys ? `<button type="button" class="btn-preset-sm" data-exh-clear="${escHtml(d.id)}">Aman</button>` : '';
+      return `
+        <div class="exh-mini-unit" style="border-left:4px solid ${devColor};">
+          <div class="exh-mini-head">
+            <div class="exh-mini-id">
+              <span class="exh-color-dot" style="background:${devColor};"></span>
+              <span>${escHtml(d.id)}</span>
+              <span class="node-tag ${isPhys ? 'tag-phys' : ''}">${isPhys ? (d.sim_mode ? 'ESP32·SIM' : 'ESP32·GPS') : 'SIM'}</span>
+            </div>
+            <div class="exh-mini-actions">${focusBtn}${clearBtn}</div>
+          </div>
+          <div class="exh-led-row"><div class="led-hw-housing"><span class="led-end-lbl">1</span><div class="led-dots-row">${ledDots}</div><span class="led-end-lbl">8</span></div></div>
+          <div class="exh-mini-note"><strong>${escHtml(ledInfo.label)}:</strong> ${escHtml(ledInfo.detail)}</div>
+        </div>`;
+    }).join('');
+  }
+
   let lastDemoSig = '';
   const demoSelectedRoutes = {};
 
@@ -2064,6 +2174,7 @@
 
     grid.innerHTML = list.map(d => {
       const isPhys = !isVirtualSim(d);
+      const devColor = getDeviceColor(d.id);
       const ledInfo = decodeDeviceLedState(d);
       const selRoute = demoSelectedRoutes[d.id] || routeIds[0] || '';
       const modeTag = d.sim_mode ? 'SIM' : 'GPS';
@@ -2102,9 +2213,10 @@
         </div>` : `<div class="card-hint">Unit sim (baca saja).</div>`;
 
       return `
-        <article class="demo-unit-card glass-card">
+        <article class="demo-unit-card glass-card" style="border-left:4px solid ${devColor};">
           <div class="demo-unit-head">
             <div class="demo-unit-id">
+              <span class="exh-color-dot" style="background:${devColor};"></span>
               <span>${escHtml(d.id)}</span>
               <span class="node-tag ${isPhys ? 'tag-phys' : ''}">${isPhys ? `ESP32 · ${modeTag}` : 'Sim'}</span>
             </div>
@@ -2179,6 +2291,26 @@
 
   document.getElementById('admin-device-drawer-btn')?.addEventListener('click', () => toggleDeviceFloatingPanel());
   document.getElementById('close-device-panel-btn')?.addEventListener('click', () => toggleDeviceFloatingPanel(false));
+
+  document.querySelectorAll('.exhibition-deck [data-exh-preset]').forEach(btn => {
+    btn.addEventListener('click', () => runExhibitionPreset(btn.dataset.exhPreset, btn));
+  });
+  document.getElementById('toggle-advanced-sim-btn')?.addEventListener('click', (e) => {
+    const panel = document.getElementById('advanced-sim-controls');
+    if (!panel) return;
+    const isHidden = panel.classList.toggle('hidden');
+    e.currentTarget.classList.toggle('is-active', !isHidden);
+    e.currentTarget.setAttribute('aria-expanded', String(!isHidden));
+  });
+  document.getElementById('exh-device-dock-body')?.addEventListener('click', (e) => {
+    const focusBtn = e.target.closest('[data-exh-focus]');
+    if (focusBtn && adminMap) {
+      adminMap.flyTo([Number(focusBtn.dataset.lat), Number(focusBtn.dataset.lon)], 16, { duration: 0.45 });
+      return;
+    }
+    const clearBtn = e.target.closest('[data-exh-clear]');
+    if (clearBtn) sendDeviceDemoCmd(clearBtn.dataset.exhClear, { action: 'test_clear' });
+  });
 
   document.getElementById('demo-show-sim-toggle')?.addEventListener('change', () => {
     lastDemoSig = '';

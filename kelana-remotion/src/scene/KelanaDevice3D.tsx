@@ -5,6 +5,7 @@ interface KelanaDevice3DProps {
   frame: number;
   ledMode: LedVisualMode;
   pressedBtn?: number; // -1 none, 0..5 SW1..SW6
+  rainSensorActive?: boolean;
   scale?: number;
   position?: [number, number, number];
   rotation?: [number, number, number];
@@ -50,6 +51,29 @@ export function computeLedStripColors(
         });
         break;
       }
+      case 'ROUTE_SEGMENTS': {
+        // Exact spec: Seg 1,3,4,5,7,8 dim green | Seg 2 (index 1) blinking bright green (rider pos) | Seg 6 (index 5) RED (Halangan)
+        const pulse = Math.floor(frame / 14) % 2 === 0;
+        if (i === 5) leds.push({ color: '#ff0000', intensity: 3.5 });
+        else if (i === 1) leds.push({ color: pulse ? '#22c55e' : '#15803d', intensity: pulse ? 3.6 : 1.4 });
+        else leds.push({ color: '#166534', intensity: 0.9 });
+        break;
+      }
+      case 'MACET_YELLOW': {
+        const on = Math.floor(frame / 6) % 2 === 0;
+        leds.push({ color: on ? '#ff8c00' : '#451a03', intensity: on ? 3.4 : 0.3 });
+        break;
+      }
+      case 'GENANGAN_BLUE': {
+        const on = Math.floor(frame / 6) % 2 === 0;
+        leds.push({ color: on ? '#005aff' : '#0c1e4a', intensity: on ? 3.6 : 0.3 });
+        break;
+      }
+      case 'HUJAN_CYAN': {
+        const on = Math.floor(frame / 8) % 2 === 0;
+        leds.push({ color: on ? '#c8ebff' : '#1e3a5f', intensity: on ? 3.3 : 0.35 });
+        break;
+      }
       case 'CLEAR_GREEN':
       default: {
         // Subtle living emerald shimmer so the strip feels genuinely alive
@@ -75,6 +99,7 @@ export const KelanaDevice3D: React.FC<KelanaDevice3DProps> = ({
   frame,
   ledMode,
   pressedBtn = -1,
+  rainSensorActive = false,
   scale = 1,
   position = [0, 0, 0],
   rotation = [0, 0, 0],
@@ -129,7 +154,13 @@ export const KelanaDevice3D: React.FC<KelanaDevice3DProps> = ({
       <group position={[-0.31, 0.105, -0.02]} rotation={[0, 0, 0.26]}>
         <mesh>
           <boxGeometry args={[0.09, 0.012, 0.16]} />
-          <meshStandardMaterial color="#1d4ed8" roughness={0.35} metalness={0.3} />
+          <meshStandardMaterial
+            color={rainSensorActive ? '#38bdf8' : '#1d4ed8'}
+            emissive={rainSensorActive ? '#38bdf8' : '#000000'}
+            emissiveIntensity={rainSensorActive ? 2.2 : 0}
+            roughness={0.35}
+            metalness={0.3}
+          />
         </mesh>
         {/* Copper trace stripes */}
         {[-0.04, -0.013, 0.013, 0.04].map((dz, idx) => (
@@ -138,6 +169,13 @@ export const KelanaDevice3D: React.FC<KelanaDevice3DProps> = ({
             <meshStandardMaterial color="#d97706" metalness={0.75} roughness={0.25} />
           </mesh>
         ))}
+        {/* Calm droplet detection halo during Scene 6C */}
+        {rainSensorActive && (
+          <mesh position={[0, 0.035, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.06, 0.09 + 0.015 * Math.sin(frame * 0.14), 20]} />
+            <meshBasicMaterial color="#7dd3fc" transparent opacity={0.82} depthWrite={false} />
+          </mesh>
+        )}
       </group>
 
       {/* 5V Active Buzzer cylinder (middle-right) */}
@@ -179,7 +217,7 @@ export const KelanaDevice3D: React.FC<KelanaDevice3DProps> = ({
         {BUTTON_COLORS.map((hex, idx) => {
           const bx = -0.225 + idx * 0.09;
           const isPressed = idx === pressedBtn;
-          const pressOffset = isPressed ? -0.016 : 0;
+          const pressOffset = isPressed ? -0.014 : 0;
           return (
             <group key={idx} position={[bx, pressOffset, 0]}>
               {/* Omron switch black base */}
