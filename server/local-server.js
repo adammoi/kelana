@@ -565,6 +565,7 @@ mqttClient.on('message', (topic, payload) => {
       ...prev,
       id: devId,
       online: Boolean(obj.online),
+      ip: obj.ip ?? prev.ip ?? null,
       rssi: obj.rssi ?? prev.rssi ?? null,
       fw: obj.fw ?? prev.fw ?? null,
       q: obj.q ?? 0,

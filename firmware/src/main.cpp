@@ -18,7 +18,7 @@ void setup() {
 
   // Brief 7.1: max 3 custom tasks, no manual core pinning.
   xTaskCreate(taskSensors, "Task_Sensors", 4096, nullptr, 2, &gApp.hSensors);
-  xTaskCreate(taskNet,     "Task_Net",     8192, nullptr, 2, &gApp.hNet);
+  xTaskCreate(taskNet,     "Task_Net",     10240, nullptr, 2, &gApp.hNet);
   xTaskCreate(taskUi,      "Task_UI",      3072, nullptr, 1, &gApp.hUi);
 }
 

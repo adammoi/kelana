@@ -150,25 +150,39 @@
     existingLayers.length = 0;
     const isDark = state.theme === 'dark';
     const theme = isDark ? 'dark' : 'light';
-    let fellBack = false, loadedCount = 0, errCount = 0;
+    const baseCdn = isDark
+      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+      : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+    const refCdn = isDark
+      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
+      : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+    let fellBack = false, errCount = 0;
     const tileOpts = { maxZoom: 18, maxNativeZoom: 15, updateWhenIdle: false, keepBuffer: 2 };
     const baseLayer = L.tileLayer(`/tiles/${theme}/{z}/{x}/{y}.png?v=3`, tileOpts);
     const refLayer = L.tileLayer(`/tiles/${theme}-ref/{z}/{x}/{y}.png?v=3`, tileOpts);
-    baseLayer.on('tileload', () => { loadedCount++; });
-    baseLayer.on('tileerror', () => {
-      errCount++;
-      if (fellBack || loadedCount > 0 || errCount < 6 || !navigator.onLine) return;
-      fellBack = true;
-      mapInstance.removeLayer(baseLayer); mapInstance.removeLayer(refLayer);
-      const baseCdn = isDark
-        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
-        : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
-      const refCdn = isDark
-        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
-        : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
-      existingLayers.push(L.tileLayer(baseCdn, tileOpts).addTo(mapInstance), L.tileLayer(refCdn, tileOpts).addTo(mapInstance));
-    });
-    baseLayer.addTo(mapInstance); refLayer.addTo(mapInstance);
+    const attachFallback = (layer, cdnTemplate, countErr) => {
+      layer.on('tileerror', (ev) => {
+        if (navigator.onLine && ev && ev.tile && ev.coords && !ev.tile.dataset.cdnFb) {
+          ev.tile.dataset.cdnFb = '1';
+          ev.tile.src = cdnTemplate
+            .replace('{z}', String(ev.coords.z))
+            .replace('{y}', String(ev.coords.y))
+            .replace('{x}', String(ev.coords.x));
+        }
+        if (!countErr) return;
+        errCount++;
+        if (fellBack || errCount < 3 || !navigator.onLine) return;
+        fellBack = true;
+        mapInstance.removeLayer(baseLayer);
+        mapInstance.removeLayer(refLayer);
+        existingLayers.length = 0;
+        existingLayers.push(L.tileLayer(baseCdn, tileOpts).addTo(mapInstance), L.tileLayer(refCdn, tileOpts).addTo(mapInstance));
+      });
+    };
+    attachFallback(baseLayer, baseCdn, true);
+    attachFallback(refLayer, refCdn, false);
+    baseLayer.addTo(mapInstance);
+    refLayer.addTo(mapInstance);
     existingLayers.push(baseLayer, refLayer);
   }
 
@@ -1965,6 +1979,7 @@
       tBtn.title = collapsed ? 'Buka panel samping' : 'Tutup panel samping';
       tBtn.setAttribute('aria-expanded', String(!collapsed));
     }
+    setTimeout(() => publicMap?.invalidateSize(false), 260);
   }
 
   document.getElementById('viewport-mini-stats')?.addEventListener('click', (e) => {
@@ -2186,7 +2201,7 @@
 
     const list = showSim ? [...phys, ...sims] : phys;
     const routeIds = Object.keys(rbSavedRoutes);
-    const sig = `${showSim}|${routeIds.join(',')}|` + JSON.stringify(list.map(d => [d.id, d.online, d.sim_mode, d.fix, d.sat, d.rssi, d.q, Math.round(Number(d.last_spd || 0)), d.last_alert?.state, d.last_alert?.type, d.last_alert?.dist, d.last_alert?.rleds, d.last_alert?.dev_seg]));
+    const sig = `${showSim}|${routeIds.join(',')}|` + JSON.stringify(list.map(d => [d.id, d.online, d.ip, d.sim_mode, d.fix, d.sat, d.rssi, d.q, Math.round(Number(d.last_spd || 0)), d.last_alert?.state, d.last_alert?.type, d.last_alert?.dist, d.last_alert?.rleds, d.last_alert?.dev_seg]));
     if (sig === lastDemoSig) return;
     lastDemoSig = sig;
 
@@ -2212,6 +2227,7 @@
       const hasCoords = typeof d.last_lat === 'number' && typeof d.last_lon === 'number' && (Math.abs(d.last_lat) >= 0.01 || Math.abs(d.last_lon) >= 0.01);
       const locTxt = hasCoords ? resolveDetailedAddress(d.last_lat, d.last_lon) : 'Belum ada posisi';
       const focusBtn = hasCoords ? `<button type="button" class="btn-preset-sm" data-demo-focus="${escHtml(d.id)}" data-lat="${d.last_lat}" data-lon="${d.last_lon}">Fokus</button>` : '';
+      const consoleBtn = isPhys && d.ip ? `<a class="btn-preset-sm" style="text-decoration:none;display:inline-flex;align-items:center;" href="http://${escHtml(d.ip)}/" target="_blank" rel="noopener">Console</a>` : '';
       const ledDots = ledInfo.leds.map(px => `<div class="led-px ${px.cls}" style="background:${px.bg};" title="${escHtml(px.tip)}">${px.num}</div>`).join('');
 
       const controlsHtml = isPhys ? `
@@ -2248,6 +2264,7 @@
               <span class="node-tag ${isPhys ? 'tag-phys' : ''}">${isPhys ? `ESP32 · ${modeTag}` : 'Sim'}</span>
             </div>
             <div class="dfp-head-actions">
+              ${consoleBtn}
               ${focusBtn}
               <span class="demo-status-pill ${d.online ? 'is-on' : 'is-off'}">${d.online ? 'Online' : 'Offline'}</span>
             </div>
@@ -2529,6 +2546,16 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeHelpPopovers(); toggleDeviceFloatingPanel(false); setAdminMapPickMode(null); }
   });
+
+  let mapResizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(mapResizeTimer);
+    mapResizeTimer = setTimeout(() => {
+      publicMap?.invalidateSize(false);
+      adminMap?.invalidateSize(false);
+      rbMap?.invalidateSize(false);
+    }, 150);
+  }, { passive: true });
 
   applyTheme(state.theme);
   initBeamsBackground();

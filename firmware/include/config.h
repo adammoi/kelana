@@ -2,7 +2,7 @@
 // KELANA firmware configuration. All thresholds live here (brief section 7).
 // Initial values; tune after testing and record changes in DECISIONS.md.
 
-#define KELANA_FW_VERSION "0.2.0"
+#define KELANA_FW_VERSION "0.3.0"
 
 // ---------- Timing ----------
 #define POS_INTERVAL_MOVING_MS 5000
@@ -51,6 +51,9 @@
 #define OTA_ENABLED true
 #define OTA_PORT 3232
 #define OTA_PASSWORD ""  // empty for local hotspot OTA convenience
+#define WEB_CONSOLE_PORT 80
+#define WIFI_AP_FALLBACK_MS 20000
+#define WIFI_AP_PASS "kelana2026"
 
 // ---------- SIM_MODE ----------
 #define SIM_DEFAULT_SPEED_KMH 25.0f

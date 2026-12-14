@@ -37,8 +37,8 @@
 
 ## 3. Ringkasan Teknis Sistem Saat Ini
 
-### A. Firmware ESP32 (`v0.2.0` — FreeRTOS 3-Task)
-- **Task:** `Task_Sensors` (4 KB), `Task_Net` (8 KB), `Task_UI` (3 KB). Logika murni C++17 di `firmware/lib/kelana_core/kelana_core.h` + test `Unity` di `firmware/test/test_core/`.
+### A. Firmware ESP32 (`v0.3.0` — FreeRTOS 3-Task + Wireless Web Console & Auto-AP)
+- **Task:** `Task_Sensors` (4 KB), `Task_Net` (10 KB), `Task_UI` (3 KB). Logika murni C++17 di `firmware/lib/kelana_core/kelana_core.h` + test `Unity` di `firmware/test/test_core/`.
 - **Device ID Otomatis:** `kl-xxxxxx` dari 3 byte terakhir MAC eFuse (`WiFi.macAddress`). Tidak bentrok antar ESP32 & permanen saat flash ulang.
 - **Pinout & Threshold (`firmware/include/config.h`):**
   - GPS u-blox NEO-6M: UART2 `GPIO 16/17` (`9600` bps).
@@ -51,17 +51,19 @@
   - `STALE_BLUE`: biru-cyan redup diam (GPS + MQTT OK, tunggu server).
   - `CLEAR_GREEN`: hijau stabil / 8 segmen rute (`rleds`).
   - `PENDING_YELLOW` (1 Hz), `CONFIRMED_RED_EARLY` (2 Hz > 400 m), `CONFIRMED_RED_NEAR` (5 Hz ≤ 400 m) dalam warna kategori + indikasi belok `KIRI`/`KANAN`.
-- **Jaringan, NVS & OTA:**
+- **Jaringan, NVS, OTA, & Wireless Console (Tanpa Buka Casing Akrilik):**
   - `espMqttClient` async QoS 1 + LWT, antrean FIFO 50 slot, NVS `Preferences` dengan **auto-sync hash FNV-1a (`sec_h`) dari `secrets.h`**.
   - **ArduinoOTA** aktif di port `3232` (`<deviceId>.local` / IP Wi-Fi), plus `"ip"` ikut dikirim pada topik `/status`.
-- **Library Firmware:** `TinyGPSPlus 1.1.0`, `ArduinoJson 7.4.3`, `espMqttClient 1.7.3`, `Adafruit NeoPixel 1.15.6`, `ArduinoOTA 2.0.0`, `Preferences 2.0.0`, `WiFi 2.0.0`, `kelana_core`, `Unity`.
+  - **Wireless Web Console (Port `80`):** Live Serial Monitor (circular ring buffer 4 KB di `/logs`), form ganti SSID/pass Wi-Fi & IP/port MQTT ke NVS (`/config`), `Toggle SIM` & `Reboot` langsung dari browser (atau remote via MQTT `/cmd`).
+  - **Auto-Setup AP Fallback:** Jika Wi-Fi gagal terhubung `≥ 20 dtk`, ESP32 otomatis memancarkan hotspot `KELANA-kl-xxxxxx` (pass `kelana2026`, `http://192.168.4.1/`) dan mati otomatis 15 dtk setelah Wi-Fi terhubung stabil.
+- **Library Firmware:** `TinyGPSPlus 1.1.0`, `ArduinoJson 7.4.3`, `espMqttClient 1.7.3`, `Adafruit NeoPixel 1.15.6`, `WebServer`, `ArduinoOTA 2.0.0`, `Preferences 2.0.0`, `WiFi 2.0.0`, `kelana_core`, `Unity`.
 
 ### B. Backend & Web Portal (`server/local-server.js` + `server/node-red/public/`)
-- **Stack:** Node.js murni (`http` port `1880`, SSE real-time, `mqtt 5.10.1` ke Mosquitto `1883`, opsional InfluxDB v2), Leaflet.js, Chart.js (vendor lokal untuk mode offline).
-- **Spatial & Trust Engine:** klaster 50 m / 50°, ambang `CONFIRMED` skor `2.0` (`+1.0` device/sim, `+0.5` web, `+0.5` rain sensor), koridor peringatan `400 m` / `35°` / `75 m` cross-track.
-- **Fitur Demo & Pameran:**
-  - Kartu melayang `Perangkat` (*draggable*), `+ Start Sim`, `+ Lapor`, dorong segmen rute 3.8 km (Douglas-Peucker max 22 titik) ke ESP32 fisik.
-  - Tombol 1-klik **`Acak Pameran`** (`POST /api/admin/exhibition-chaos`) mengisi `14–18` titik acak di 24 ruas arteri Surabaya (TTL `1.0x`, 4 kategori lengkap) dan menjaga koridor start demo Sambikerep tetap bersih.
+- **Stack:** Node.js murni (`http` port `1880`, SSE real-time dengan debounce 350 ms, `mqtt 5.10.1` ke Mosquitto `1883`, opsional InfluxDB v2), Leaflet.js (tile cache lokal + per-tile CDN ArcGIS fallback + `invalidateSize` otomatis), Chart.js (vendor lokal untuk mode offline).
+- **Spatial & Trust Engine:** klaster 50 m / 50°, ambang `CONFIRMED` skor `2.0` (`+1.0` device/sim, `+0.5` web, `+0.5` rain sensor), **`CLEAR` konsisten butuh `2/2` unit untuk `CONFIRMED`** (`1` klik untuk `PENDING`, progres `Clear 1/2 unit` tampil di tabel Admin), koridor peringatan `400 m` / `35°` / `75 m` cross-track (`Mode ROUTE` 8-LED vs `Mode FREE` lawan arah full hijau).
+- **Mode Pameran & Fitur Demo (`app.js v121`):**
+  - **4 Preset 1-Klik + Dropdown `Rute Demo` (mendukung Rute Custom):** `Stop & Acak Kota` (`reset` 6–8 titik Surabaya + jarak ESP32 `44 m`), `1. Uji Anti-Hoax` (konvoi `6 km/j`, jarak `30 m`), `2. Searah vs Lawan` (`~480 m`), `3. 8-LED & 4 Kategori` (`route_8led`, jarak `60 m`) di rute lurus bebas loopback **`demo_merr_pameran`** (`2.52 km`).
+  - Warna unik + badge ID singkat per unit di peta, dok `Mirror 8-LED Live`, dan kartu melayang `Perangkat` (lengkap dengan tautan cepat **`Console`** ke Web Console ESP32).
 
 ### C. Video Animasi 3D Pameran (`kelana-remotion/`)
 - Format: `1920×1080` (16:9), `30 fps`, `45 detik` (`1350` frame), seamless loop (`SCROLL_LUT` exact 160 unit).
@@ -99,5 +101,8 @@
 ---
 
 ## 5. Handoff / Catatan Terbaru (Gemini Web ↔ Antigravity)
-- **Status terakhir:** OTA & auto-sync `secrets.h` siap, fitur `Acak Pameran` (14–18 titik tanpa delay) siap, video 3D `kelana-remotion` siap render di TUF/ROG.
+- **Status terakhir:**
+  - Firmware **`v0.3.0`** siap (Wireless Web Console port `80` untuk Live Serial Monitor & ganti Wi-Fi/MQTT ke NVS tanpa buka casing, Auto-Setup AP `KELANA-<id>`, ArduinoOTA `3232`, Remote Config MQTT `/cmd`).
+  - Web & Backend siap (per-tile CDN fallback anti-kotak-kotak, Mode Pameran 4 tombol + Rute Demo `demo_merr_pameran`/custom, Anti-Hoax konvoi `6 km/j`, verifikasi `CLEAR 2/2` konsisten untuk laporan `CONFIRMED`, tautan cepat `Console` di kartu `Perangkat`).
+  - Dokumen `BRIEFING_PRODUCT_KNOWLEDGE_KELANA.md` sudah diperbarui menyeluruh A–Z + 25 Q&A dosen.
 - **Instruksi untuk Gemini Web:** Jika menulis atau memperbarui dokumentasi/rencana tugas untuk Antigravity (AGY), tulis di bagian ini atau buat file `.md` di repo `kelana-web` lalu commit/push ke branch `feat/ux-contextual-tutorials`. User akan menjalankan `git pull` agar AGY membacanya langsung dari disk lokal.

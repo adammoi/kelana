@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 #include <ArduinoOTA.h>
 #include <Preferences.h>
+#include <WebServer.h>
 #include <WiFi.h>
 #include <espMqttClient.h>
 #include <time.h>
@@ -39,6 +40,49 @@ char sRxBuf[1024];
 
 espMqttClient gMqtt(espMqttClientTypes::UseInternalTask::NO);
 kelana::OfflineReportQueue gOfflineQ;
+WebServer gWeb(WEB_CONSOLE_PORT);
+bool gWebStarted = false;
+bool gApActive = false;
+uint32_t gWifiDownSinceMs = 0;
+uint32_t gWifiUpSinceMs = 0;
+char gLogOutBuf[AppContext::kLogRingSize + 1]{};
+
+const char kWebConsoleHtml[] PROGMEM = R"HTML(<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KELANA Console</title><style>
+*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}body{margin:0;padding:12px;background:#f8fafc;color:#0f172a;max-width:760px;margin-inline:auto}
+h2{margin:0 0 8px;font-size:1.1rem}.card{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;font-size:.82rem}.kv{background:#f1f5f9;padding:6px 8px;border-radius:6px}
+.kv b{display:block;font-size:.72rem;color:#475569}label{display:block;font-size:.8rem;font-weight:600;margin:6px 0 3px}
+input{width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:.88rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}button{padding:8px 12px;border:0;border-radius:7px;font-weight:700;cursor:pointer;font-size:.82rem}
+.pri{background:#15803d;color:#fff}.sec{background:#e2e8f0;color:#0f172a}.dan{background:#dc2626;color:#fff}
+pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;height:260px;overflow:auto;font-size:.74rem;line-height:1.35;margin:8px 0 0;white-space:pre-wrap;word-break:break-word}
+.msg{font-size:.82rem;margin-top:6px;color:#15803d;font-weight:600}
+</style></head><body>
+<h2>KELANA Wireless Console</h2>
+<div class="card"><div class="grid" id="st">Memuat status...</div>
+<div class="row"><button class="sec" onclick="act('/sim','Toggle SIM')">Toggle SIM</button><button class="dan" onclick="if(confirm('Reboot ESP32?'))act('/reboot','Reboot')">Reboot ESP32</button></div></div>
+<div class="card"><form id="cfg"><div class="grid">
+<div><label>Wi-Fi SSID</label><input id="ssid" name="ssid" maxlength="38" placeholder="SSID baru"></div>
+<div><label>Wi-Fi Password</label><input id="pass" name="pass" type="password" maxlength="62" placeholder="(kosong = tidak ubah / open)"></div>
+<div><label>MQTT Host / IP</label><input id="host" name="host" maxlength="62" placeholder="192.168.x.x"></div>
+<div><label>MQTT Port</label><input id="port" name="port" type="number" min="1" max="65535"></div>
+<div><label>MQTT User (opsional)</label><input id="user" name="user" maxlength="38"></div>
+<div><label>MQTT Pass (opsional)</label><input id="mpass" name="mpass" type="password" maxlength="38"></div>
+</div><div class="row"><button class="pri" type="submit">Simpan &amp; Hubungkan Ulang</button></div><div class="msg" id="msg"></div></form></div>
+<div class="card"><div class="row" style="margin-top:0;justify-content:space-between;align-items:center"><b>Serial Monitor Wireless</b>
+<div><button class="sec" id="pbtn" onclick="paused=!paused;this.textContent=paused?'Resume':'Pause'">Pause</button> <button class="sec" onclick="pollLogs(true)">Refresh</button></div></div>
+<pre id="logs">Menunggu log...</pre></div>
+<script>
+let paused=false,prefilled=false;
+async function pollStatus(){try{const r=await fetch('/status.json');if(!r.ok)return;const d=await r.json();
+document.getElementById('st').innerHTML=`<div class="kv"><b>Device</b>${d.id} (v${d.fw})</div><div class="kv"><b>Wi-Fi</b>${d.wifi?d.ip+' ('+d.rssi+' dBm)':'Putus'}${d.ap?' + AP 192.168.4.1':''}</div><div class="kv"><b>MQTT</b>${d.mqtt?'Terhubung':'Terputus'} (${d.host}:${d.port})</div><div class="kv"><b>GPS / Antre</b>${d.sim?'SIM':(d.fix?'Fix '+d.sat:'No Fix '+d.sat)} · q=${d.q}</div>`;
+if(!prefilled){prefilled=true;ssid.value=d.ssid||'';host.value=d.host||'';port.value=d.port||1883;}}catch{}}
+async function pollLogs(force){if(paused&&!force)return;try{const r=await fetch('/logs');if(!r.ok)return;const el=document.getElementById('logs');const atBot=el.scrollTop+el.clientHeight>=el.scrollHeight-24;el.textContent=await r.text();if(atBot)el.scrollTop=el.scrollHeight;}catch{}}
+async function act(u,lbl){const m=document.getElementById('msg');try{const r=await fetch(u,{method:'POST'});m.textContent=r.ok?lbl+' terkirim.':'Gagal '+lbl;setTimeout(pollStatus,600);}catch{m.textContent='Koneksi terputus saat '+lbl;}}
+document.getElementById('cfg').onsubmit=async(e)=>{e.preventDefault();const m=document.getElementById('msg');m.textContent='Menyimpan...';
+try{const r=await fetch('/config',{method:'POST',body:new URLSearchParams(new FormData(e.target))});const t=await r.text();m.textContent=t;setTimeout(pollStatus,800);}catch{m.textContent='Gagal mengirim konfigurasi.';}};
+pollStatus();pollLogs(true);setInterval(pollStatus,3000);setInterval(()=>pollLogs(false),1500);
+</script></body></html>)HTML";
 
 uint32_t gSeqCounter = 0;
 uint16_t gInFlightPktId = 0;
@@ -318,6 +362,41 @@ void handleIncomingJson(const char* topic, const char* jsonStr, uint32_t nowMs) 
                      WiFi.RSSI());
     }
   } else if (strcmp(topic, sTopicCmd) == 0) {
+    if (doc["wifi_ssid"].is<const char*>()) {
+      const char* nSsid = doc["wifi_ssid"] | "";
+      const char* nPass = doc["wifi_pass"] | "";
+      if (nSsid[0] != '\0') {
+        NetCmd nc{};
+        nc.kind = NetCmdKind::SET_WIFI;
+        strncpy(nc.a, nSsid, sizeof(nc.a) - 1);
+        strncpy(nc.b, nPass, sizeof(nc.b) - 1);
+        xQueueSend(gApp.qNetCmd, &nc, pdMS_TO_TICKS(50));
+      }
+    }
+    if (doc["mqtt_host"].is<const char*>()) {
+      const char* nHost = doc["mqtt_host"] | "";
+      uint16_t nPort = doc["mqtt_port"] | sMqttPort;
+      if (nHost[0] != '\0') {
+        NetCmd nc{};
+        nc.kind = NetCmdKind::SET_MQTT;
+        strncpy(nc.a, nHost, sizeof(nc.a) - 1);
+        nc.num = nPort ? nPort : MQTT_PORT;
+        xQueueSend(gApp.qNetCmd, &nc, pdMS_TO_TICKS(50));
+      }
+    }
+    if (!doc["mqtt_user"].isNull()) {
+      NetCmd nc{};
+      nc.kind = NetCmdKind::SET_MQTT_AUTH;
+      strncpy(nc.a, doc["mqtt_user"] | "", sizeof(nc.a) - 1);
+      strncpy(nc.b, doc["mqtt_pass"] | "", sizeof(nc.b) - 1);
+      xQueueSend(gApp.qNetCmd, &nc, pdMS_TO_TICKS(50));
+    }
+    if (doc["reboot"] | false) {
+      gApp.logPrintf("[NET] Reboot requested via MQTT cmd\n");
+      delay(150);
+      ESP.restart();
+    }
+
     SimCmd sc{};
     bool hasSim = !doc["sim"].isNull();
     sc.flag = doc["sim"] | true;
@@ -400,6 +479,95 @@ void onMqttMessage(const espMqttClientTypes::MessageProperties& props, const cha
   }
 }
 
+void setupWebConsole() {
+  if (gWebStarted) return;
+  gWeb.on("/", HTTP_GET, []() {
+    gWeb.send_P(200, "text/html", kWebConsoleHtml);
+  });
+  gWeb.on("/logs", HTTP_GET, []() {
+    gApp.copyLogs(gLogOutBuf, sizeof(gLogOutBuf));
+    gWeb.send(200, "text/plain; charset=utf-8", gLogOutBuf);
+  });
+  gWeb.on("/status.json", HTTP_GET, []() {
+    const PosSnapshot p = gApp.readPos();
+    char buf[384];
+    snprintf(buf, sizeof(buf),
+             "{\"id\":\"%s\",\"fw\":\"%s\",\"wifi\":%s,\"ip\":\"%s\",\"rssi\":%d,\"ap\":%s,"
+             "\"ssid\":\"%s\",\"mqtt\":%s,\"host\":\"%s\",\"port\":%u,\"fix\":%s,\"sat\":%u,"
+             "\"sim\":%s,\"q\":%u,\"heap\":%lu}",
+             sDeviceId, KELANA_FW_VERSION,
+             WiFi.status() == WL_CONNECTED ? "true" : "false",
+             WiFi.localIP().toString().c_str(),
+             WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0,
+             gApActive ? "true" : "false",
+             sWifiSsid,
+             gMqtt.connected() ? "true" : "false",
+             sMqttHost, static_cast<unsigned>(sMqttPort),
+             p.fix ? "true" : "false", static_cast<unsigned>(p.sat),
+             p.sim ? "true" : "false",
+             static_cast<unsigned>(gOfflineQ.size()),
+             static_cast<unsigned long>(ESP.getFreeHeap()));
+    gWeb.send(200, "application/json", buf);
+  });
+  gWeb.on("/config", HTTP_POST, []() {
+    bool updated = false;
+    String nSsid = gWeb.arg("ssid");
+    nSsid.trim();
+    if (nSsid.length() > 0) {
+      String nPass = gWeb.arg("pass");
+      const bool ssidChanged = (strcmp(nSsid.c_str(), sWifiSsid) != 0);
+      if (nPass.length() > 0 || ssidChanged || gWeb.arg("clear_pass") == "1") {
+        NetCmd nc{};
+        nc.kind = NetCmdKind::SET_WIFI;
+        strncpy(nc.a, nSsid.c_str(), sizeof(nc.a) - 1);
+        strncpy(nc.b, nPass.c_str(), sizeof(nc.b) - 1);
+        xQueueSend(gApp.qNetCmd, &nc, pdMS_TO_TICKS(50));
+        updated = true;
+      }
+    }
+    String nHost = gWeb.arg("host");
+    nHost.trim();
+    if (nHost.length() > 0) {
+      long nPort = gWeb.arg("port").toInt();
+      NetCmd nc{};
+      nc.kind = NetCmdKind::SET_MQTT;
+      strncpy(nc.a, nHost.c_str(), sizeof(nc.a) - 1);
+      nc.num = (nPort > 0 && nPort <= 65535) ? static_cast<uint16_t>(nPort) : sMqttPort;
+      xQueueSend(gApp.qNetCmd, &nc, pdMS_TO_TICKS(50));
+      updated = true;
+    }
+    if (gWeb.hasArg("user")) {
+      String nUser = gWeb.arg("user");
+      nUser.trim();
+      String nMpass = gWeb.arg("mpass");
+      if (nUser.length() > 0 || strcmp(sMqttUser, "") != 0) {
+        NetCmd nc{};
+        nc.kind = NetCmdKind::SET_MQTT_AUTH;
+        strncpy(nc.a, nUser.c_str(), sizeof(nc.a) - 1);
+        strncpy(nc.b, nMpass.c_str(), sizeof(nc.b) - 1);
+        xQueueSend(gApp.qNetCmd, &nc, pdMS_TO_TICKS(50));
+        updated = true;
+      }
+    }
+    gWeb.send(200, "text/plain", updated ? "Konfigurasi disimpan. Menyambungkan ulang..." : "Tidak ada perubahan.");
+  });
+  gWeb.on("/sim", HTTP_POST, []() {
+    SimCmd sc{};
+    sc.kind = SimCmdKind::TOGGLE_SIM;
+    xQueueSend(gApp.qSimCmd, &sc, pdMS_TO_TICKS(50));
+    gWeb.send(200, "text/plain", "SIM toggled");
+  });
+  gWeb.on("/reboot", HTTP_POST, []() {
+    gWeb.send(200, "text/plain", "Rebooting...");
+    gApp.logPrintf("[NET] Reboot requested via Web Console\n");
+    delay(200);
+    ESP.restart();
+  });
+  gWeb.begin();
+  gWebStarted = true;
+  gApp.logPrintf("[WEB] Wireless console ready on port %u\n", WEB_CONSOLE_PORT);
+}
+
 }  // namespace
 
 void taskNet(void* param) {
@@ -413,6 +581,7 @@ void taskNet(void* param) {
 
   buildTopics();
   loadConfigFromNvs();
+  setupWebConsole();
 
   gMqtt.onConnect(onMqttConnect);
   gMqtt.onDisconnect(onMqttDisconnect);
@@ -450,7 +619,13 @@ void taskNet(void* param) {
           gMqtt.loop();
         }
         WiFi.disconnect(true);
+        if (gApActive) {
+          WiFi.softAPdisconnect(true);
+          gApActive = false;
+        }
         WiFi.mode(WIFI_OFF);
+        gWifiDownSinceMs = 0;
+        gWifiUpSinceMs = 0;
         gInFlightPktId = 0;
         gApp.logPrintf("[NET] Soft Standby ON: MQTT offline, Wi-Fi radio OFF\n");
 
@@ -543,9 +718,20 @@ void taskNet(void* param) {
       }
     }
 
-    // 3. Wi-Fi reconnect state machine (exponential backoff)
+    // 3. Wi-Fi reconnect state machine + Auto-Setup AP fallback (when Wi-Fi absent >= 20s)
     const bool wifiOk = (WiFi.status() == WL_CONNECTED);
     if (!wifiOk) {
+      gWifiUpSinceMs = 0;
+      if (gWifiDownSinceMs == 0) gWifiDownSinceMs = nowMs;
+      if (!gApActive && (nowMs - gWifiDownSinceMs) >= WIFI_AP_FALLBACK_MS) {
+        WiFi.mode(WIFI_AP_STA);
+        char apName[28];
+        snprintf(apName, sizeof(apName), "KELANA-%s", sDeviceId);
+        WiFi.softAP(apName, WIFI_AP_PASS);
+        gApActive = true;
+        gApp.logPrintf("[AP] Setup AP aktif: SSID='%s' pass='%s' -> http://%s/\n",
+                       apName, WIFI_AP_PASS, WiFi.softAPIP().toString().c_str());
+      }
       if (sWifiSsid[0] != '\0' && static_cast<int32_t>(nowMs - gNextWifiAttemptMs) >= 0) {
         gApp.logPrintf("[NET] Connecting Wi-Fi '%s'...\n", sWifiSsid);
         WiFi.begin(sWifiSsid, sWifiPass);
@@ -553,6 +739,14 @@ void taskNet(void* param) {
         gWifiBackoffMs = min<uint32_t>(gWifiBackoffMs * 2, RECONNECT_BACKOFF_MAX_MS);
       }
     } else {
+      gWifiDownSinceMs = 0;
+      if (gWifiUpSinceMs == 0) gWifiUpSinceMs = nowMs;
+      if (gApActive && (nowMs - gWifiUpSinceMs) >= 15000) {
+        WiFi.softAPdisconnect(true);
+        WiFi.mode(WIFI_STA);
+        gApActive = false;
+        gApp.logPrintf("[AP] Wi-Fi stabil 15 dtk, Setup AP dimatikan.\n");
+      }
       gWifiBackoffMs = RECONNECT_BACKOFF_MIN_MS;
       if (!ntpStarted) {
         configTime(7 * 3600, 0, NTP_SERVER);
@@ -592,10 +786,13 @@ void taskNet(void* param) {
       }
     }
 
-    // 5. Drive espMqttClient & ArduinoOTA inside Task_Net (no hidden extra task)
+    // 5. Drive espMqttClient, ArduinoOTA & Wireless Web Console inside Task_Net
     gMqtt.loop();
     if (OTA_ENABLED && otaStarted && wifiOk) {
       ArduinoOTA.handle();
+    }
+    if (gWebStarted && (wifiOk || gApActive)) {
+      gWeb.handleClient();
     }
 
     // 6. Timeout stuck in-flight QoS 1 publish (retry without popping)

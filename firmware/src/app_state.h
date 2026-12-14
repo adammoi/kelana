@@ -121,6 +121,20 @@ struct AppContext {
   NetSnapshot net{};
   volatile bool standby = false;
 
+  static constexpr size_t kLogRingSize = 4096;
+  char logRing[kLogRingSize]{};
+  size_t logHead = 0;
+  size_t logLen = 0;
+
+  void appendLogRingLocked(const char* s) {
+    if (!s) return;
+    while (*s) {
+      logRing[logHead] = *s++;
+      logHead = (logHead + 1) % kLogRingSize;
+      if (logLen < kLogRingSize) ++logLen;
+    }
+  }
+
   void init() {
     stateMutex = xSemaphoreCreateMutex();
     logMutex = xSemaphoreCreateMutex();
@@ -138,10 +152,26 @@ struct AppContext {
     va_end(args);
     if (logMutex && xSemaphoreTake(logMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
       Serial.print(buf);
+      appendLogRingLocked(buf);
       xSemaphoreGive(logMutex);
     } else {
       Serial.print(buf);
     }
+  }
+
+  size_t copyLogs(char* out, size_t maxLen) {
+    if (!out || maxLen == 0) return 0;
+    size_t n = 0;
+    if (logMutex && xSemaphoreTake(logMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+      n = logLen < (maxLen - 1) ? logLen : (maxLen - 1);
+      const size_t start = (logHead + kLogRingSize - n) % kLogRingSize;
+      for (size_t i = 0; i < n; ++i) {
+        out[i] = logRing[(start + i) % kLogRingSize];
+      }
+      xSemaphoreGive(logMutex);
+    }
+    out[n] = '\0';
+    return n;
   }
 
   PosSnapshot readPos() {
