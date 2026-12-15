@@ -337,7 +337,14 @@
   function computeTrustLevel(h) {
     const count = Number(h.sources || h.n || h.report_count || 1);
     const pct = (count >= 2 || String(h.state || '').toUpperCase() === 'CONFIRMED' || Number(h.trust_pct) === 100) ? 100 : 50;
-    return { pct, reporters: Math.max(count, pct === 100 ? 2 : 1) };
+    const rawScore = Number(h.score);
+    const score = Number.isFinite(rawScore) ? rawScore : (pct === 100 ? 2.0 : (h.rain_sensor ? 1.5 : 1.0));
+    return {
+      pct,
+      reporters: Math.max(count, pct === 100 ? 2 : 1),
+      score,
+      scoreTxt: `${score.toFixed(1)}/2.0${h.rain_sensor ? ' (+LM393)' : ''}`,
+    };
   }
 
   function normalizeCategory(rawType) {
@@ -484,7 +491,8 @@
       seenHaz.add(hKey);
       const iconSig = `${cat}|${trust.pct}`;
       const repText = isPublic ? formatPublicSource(rep) : formatReporter(rep);
-      const popupHtml = `<div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:220px;"><b>${meta.label.toUpperCase()}</b><div style="font-size:12px;font-weight:600;margin-top:5px;">${addr}</div><div style="font-size:11px;color:#475569;margin-top:5px;">${isPublic ? 'Sumber' : 'Pelapor'}: <b>${escHtml(repText)}</b><br/>Status: <b style="color:${trust.pct === 100 ? '#15803d' : '#b45309'};">${trust.pct === 100 ? 'Terverifikasi (100%)' : 'Menunggu (50%)'}</b> (${trust.reporters} pelapor)</div></div>`;
+      const adminScoreLine = isPublic ? '' : `<br/>Skor Trust: <b>${escHtml(trust.scoreTxt)}</b>`;
+      const popupHtml = `<div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:220px;"><b>${meta.label.toUpperCase()}</b><div style="font-size:12px;font-weight:600;margin-top:5px;">${addr}</div><div style="font-size:11px;color:#475569;margin-top:5px;">${isPublic ? 'Sumber' : 'Pelapor'}: <b>${escHtml(repText)}</b><br/>Status: <b style="color:${trust.pct === 100 ? '#15803d' : '#b45309'};">${trust.pct === 100 ? 'Terverifikasi (100%)' : 'Menunggu (50%)'}</b> (${trust.reporters} pelapor)${adminScoreLine}</div></div>`;
 
       const existing = hazMap.get(hKey);
       if (existing) {
@@ -1070,7 +1078,7 @@
     renderMarkersOnLayer(adminMarkersLayer, false);
 
     const tbody = document.getElementById('admin-incident-tbody');
-    const tblSig = `${state.adminCatFilter}|${Math.floor(Date.now() / 15000)}|` + JSON.stringify(filteredHaz.map(h => [h.hid, h.type, h.lat, h.lon, h.sources || h.n, h.clear_votes || 0, h.state, h.updated_at, addressCache.get(`${Number(h.lat).toFixed(4)},${Number(h.lon).toFixed(4)}`) || '']));
+    const tblSig = `${state.adminCatFilter}|${Math.floor(Date.now() / 15000)}|` + JSON.stringify(filteredHaz.map(h => [h.hid, h.type, h.lat, h.lon, h.sources || h.n, h.score ?? '', h.rain_sensor ? 1 : 0, h.clear_votes || 0, h.state, h.updated_at, addressCache.get(`${Number(h.lat).toFixed(4)},${Number(h.lon).toFixed(4)}`) || '']));
     if (tblSig !== lastAdminTableSig) {
       lastAdminTableSig = tblSig;
       renderRouteIntelligenceTable();
@@ -1087,7 +1095,7 @@
             const clearNote = Number(h.clear_votes || 0) > 0
               ? `<div style="font-size:11px;color:#15803d;font-weight:700;margin-top:2px;">Clear ${h.clear_votes}/${h.clear_needed || 2} unit</div>`
               : '';
-            return `<tr><td><div style="display:flex;align-items:center;gap:8px;font-weight:700;"><span class="cat-icon-chip" style="background:${m.color};color:${m.fg};">${m.svg}</span><span>${m.label}</span></div></td><td><div style="font-weight:600;">${addr}</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${wil} \u2022 ${formatRelativeTime(h.updated_at || h.created_at)}</div></td><td><strong>${formatReporter(rep)}</strong></td><td><span class="trust-badge-pill ${t.pct === 100 ? 'pill-100' : 'pill-50'}">${t.pct === 100 ? 'Terverifikasi' : 'Menunggu'} (${t.pct}%)</span><div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${t.reporters} pelapor</div>${clearNote}</td><td><div class="action-btn-group">${confirmBtn}${resolveBtn}</div></td></tr>`;
+            return `<tr><td><div style="display:flex;align-items:center;gap:8px;font-weight:700;"><span class="cat-icon-chip" style="background:${m.color};color:${m.fg};">${m.svg}</span><span>${m.label}</span></div></td><td><div style="font-weight:600;">${addr}</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${wil} \u2022 ${formatRelativeTime(h.updated_at || h.created_at)}</div></td><td><strong>${formatReporter(rep)}</strong></td><td><span class="trust-badge-pill ${t.pct === 100 ? 'pill-100' : 'pill-50'}">${t.pct === 100 ? 'Terverifikasi' : 'Menunggu'} (${t.pct}%)</span><div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${t.reporters} pelapor \u00b7 Skor ${escHtml(t.scoreTxt)}</div>${clearNote}</td><td><div class="action-btn-group">${confirmBtn}${resolveBtn}</div></td></tr>`;
           }).join('');
     }
 
@@ -1112,7 +1120,7 @@
               ? String(h.hid || h.id || '') === hid
               : (Math.abs(Number(h.lat) - lat) < 0.00025 && Math.abs(Number(h.lon) - lon) < 0.00025);
             if (match) {
-              h.sources = Math.max(2, Number(h.sources || h.n || 1)); h.n = h.sources; h.state = 'CONFIRMED'; h.trust_pct = 100;
+              h.sources = Math.max(2, Number(h.sources || h.n || 1)); h.n = h.sources; h.state = 'CONFIRMED'; h.trust_pct = 100; h.score = Math.max(2, Number(h.score || 1) + 0.5);
               if (hasExact) break;
             }
           }
