@@ -2064,7 +2064,7 @@
         ? `${phys.length} ESP32 Fisik`
         : (sims.length ? `${sims.length} Sim (ESP32 Offline)` : 'Menunggu Unit');
     }
-    const sig = JSON.stringify(shown.map(d => [d.id, getDeviceColor(d.id), d.sim_mode, d.last_alert?.state, d.last_alert?.type, d.last_alert?.dist, d.last_alert?.rleds, d.last_alert?.dev_seg, Math.round(Number(d.last_spd || 0))]));
+    const sig = JSON.stringify(shown.map(d => [d.id, getDeviceColor(d.id), d.ip, d.sim_mode, d.last_alert?.state, d.last_alert?.type, d.last_alert?.dist, d.last_alert?.rleds, d.last_alert?.dev_seg, Math.round(Number(d.last_spd || 0))]));
     if (sig === lastExhDockSig) return;
     lastExhDockSig = sig;
     if (!shown.length) {
@@ -2090,7 +2090,7 @@
             <div class="exh-mini-actions">${focusBtn}${clearBtn}</div>
           </div>
           <div class="exh-led-row"><div class="led-hw-housing"><span class="led-end-lbl">1</span><div class="led-dots-row">${ledDots}</div><span class="led-end-lbl">8</span></div></div>
-          <div class="exh-mini-note"><strong>${escHtml(ledInfo.label)}:</strong> ${escHtml(ledInfo.detail)}</div>
+          <div class="exh-mini-note"><strong>${escHtml(ledInfo.label)}:</strong> ${escHtml(ledInfo.detail)}${isPhys && d.ip ? ` · IP <a href="http://${escHtml(d.ip)}/" target="_blank" rel="noopener" style="color:inherit;font-family:'JetBrains Mono',monospace;font-weight:700;">${escHtml(d.ip)}</a>` : ''}</div>
         </div>`;
     }).join('');
   }
@@ -2281,7 +2281,7 @@
               <span class="demo-status-pill ${d.online ? 'is-on' : 'is-off'}">${d.online ? 'Online' : 'Offline'}</span>
             </div>
           </div>
-          <div class="card-hint">${escHtml(locTxt)}${d.fw ? ` · fw ${escHtml(d.fw)}` : ''}${isPhys && d.rain_adc != null ? ` · ${d.rain ? `Hujan Basah (ADC ${d.rain_adc})` : `Sensor: Kering (ADC ${d.rain_adc})`}` : ''}</div>
+          <div class="card-hint">${escHtml(locTxt)}${d.fw ? ` · fw ${escHtml(d.fw)}` : ''}${isPhys && d.ip ? ` · IP ${escHtml(d.ip)}` : ''}${isPhys && d.rain_adc != null ? ` · ${d.rain ? `Hujan Basah (ADC ${d.rain_adc})` : `Sensor: Kering (ADC ${d.rain_adc})`}` : ''}</div>
           <div class="demo-metrics-row">
             <div class="demo-metric-cell"><span>GPS</span><strong>${escHtml(gpsTxt)}</strong></div>
             <div class="demo-metric-cell"><span>Laju</span><strong>${escHtml(spdTxt)}</strong></div>
