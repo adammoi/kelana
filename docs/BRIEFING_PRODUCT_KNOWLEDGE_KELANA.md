@@ -159,18 +159,20 @@ Karena PCB berada di dalam casing akrilik dan ditenagai powerbank, **v0.3.0** me
   - Web memakai layer peta lokal `/tiles/{theme}/{z}/{x}/{y}.png` agar tetap berjalan tanpa internet. Sebelumnya, jika satu tile berhasil muat lalu user menggeser/zoom keluar area cache (seperti di server teman), fallback ke ArcGIS CDN terkunci oleh syarat `loadedCount > 0`. Sekarang **setiap tile yang gagal langsung dialihkan satu per satu ke CDN ArcGIS** jika online (`tileerror`), ditambah `invalidateSize()` otomatis saat layar diubah ukuran atau sidebar dibuka-tutup.
 
 ### 2. Spatial & Trust Engine (Otak Anti-Hoax & Filter Arah)
-1. **Validasi Multi-Pelapor (Anti-Hoax):**
-   - Laporan baru dengan kategori sama dalam jarak **≤ 50 m** dan selisih arah **≤ 50°** otomatis digabung ke kejadian yang sama (*merge cluster*).
-   - Skor kepercayaan: ESP32/Sim = **`+1.0`**, Sensor Hujan `LM393` (untuk Hujan/Genangan) = **`+0.5`**, Input Admin Web = **`+0.5`**.
-   - **Skor `< 2.0`** → **`PENDING (50%)`** | **Skor `≥ 2.0`** → **`CONFIRMED (100%)`** (wajib minimal **2 Device ID berbeda** — 1 orang menekan berkali-kali tetap dianggap 1 suara!).
+*(Detail rumus matematis, pseudocode, dan kompleksitas lengkap tersedia di [docs/ALGORITMA_KELANA.md](./docs/ALGORITMA_KELANA.md)).*
+1. **Validasi Multi-Pelapor & Running Mean Centroid (Anti-Hoax):**
+   - Laporan baru kategori sama dalam jarak Haversine **≤ 50 m** dan selisih arah melingkar (`angleDiff`) **≤ 50°** otomatis digabung ke kejadian yang sama (*merge cluster*).
+   - Setiap klaster memakai `Set` ID pelapor (`voters`) + rata-rata koordinat berjalan (*running centroid*) agar 1 orang menekan berkali-kali tidak menambah skor.
+   - Bobot skor: ESP32/Sim = **`+1.0`**, Sensor Hujan `LM393` (untuk Hujan/Genangan) = **`+0.5`**, Input Admin Web = **`+0.5`**.
+   - **Skor `< 2.0`** → **`PENDING (50%)`** | **Skor `≥ 2.0`** → **`CONFIRMED (100%)`** (wajib minimal **2 Device ID berbeda**). Skor asli (misal `Skor 1.5/2.0 (+LM393)`) tampil langsung di tabel & popup Panel Admin.
 2. **Verifikasi Penyelesaian Konsisten (`CLEAR` 2/2 untuk `CONFIRMED`):**
-   - Laporan yang sudah **`CONFIRMED` (100%)** hanya bisa dihapus dari peta/alert jika ada **minimal 2 unit berbeda** menekan **SW5 Hijau (`CLEAR`)** dalam radius `450 m` (mencegah 1 orang iseng mematikan peringatan valid — status **`Clear 1/2 unit`** tampil di Admin).
-   - Laporan **`PENDING` (50%)** cukup **1 unit** menekan SW5 Hijau (atau 1 klik `Selesai` dari Admin).
-3. **Filter Arah & Zona Kipas (`400 m`, `35°`, `75 m` Cross-Track):**
-   - **Mode `ROUTE` (Saat unit melaju searah rute aktif, selisih ≤ 75° & melintang ≤ 120 m):** Server memetakan gangguan ke **8 segmen rute (`rleds`)** dan memberi **posisi segmen unit (`dev_seg`)** serta arahan belok (`KIRI`/`KANAN`). Bahaya yang sudah dilewati (`> 20 m` di belakang) tidak lagi memicu buzzer.
-   - **Mode `FREE` (Unit di luar rute atau arah berlawanan ~180°):** Filter memeriksa jarak `≤ 400 m`, kerucut depan `≤ 35°`, toleransi arah `≤ 50°`, dan *cross-track* `≤ 75 m`. Pengendara **berlawanan arah otomatis menerima status `CLEAR` (8-LED full hijau — Bebas Alarm Palsu)**.
-4. **TTL Auto-Expire:** Macet `20 mnt`, Hujan `30 mnt`, Halangan `45 mnt`, Genangan `60 mnt` (saat Mode Demo diskalakan **`0.05x`** agar kedaluwarsa terlihat cepat saat presentasi).
-5. **Privacy by Design:** Portal Publik menyembunyikan koordinat, kecepatan, maupun ID unit kendaraan seluruhnya (`filter` penuh di tampilan publik).
+   - Laporan **`CONFIRMED` (100%)** hanya selesai jika **minimal 2 unit berbeda** menekan **SW5 Hijau (`CLEAR`)** dalam radius `450 m` (progres **`Clear 1/2 unit`** tampil di Admin). Laporan **`PENDING` (50%)** cukup **1 unit** (`1/1`).
+3. **Proyeksi Polyline & Filter Arah 4 Lapis (`400 m`, `35°`, `75 m` Cross-Track):**
+   - **Mode `ROUTE` (Saat unit searah rute aktif: `crossM ≤ 120 m` & `angleDiff ≤ 75°`):** `projectOntoPolyline()` memetakan unit (`dev_seg`) dan bahaya ke **8 segmen rute (`rleds`)** dengan prioritas `HALANGAN > MACET > GENANGAN > HUJAN`, serta `computeSignedTurn()` menentukan belok `KIRI`/`KANAN`/`LURUS` (`±28°`). Bahaya yang sudah dilewati (`aheadM < -20 m`) berhenti membunyikan buzzer.
+   - **Mode `FREE` (Unit di luar rute atau lawan arah ~180°):** memakai filter 4 lapis — jarak Haversine `≤ 400 m`, selisih arah `≤ 50°`, kerucut depan `≤ 35°`, dan *cross-track* $d\sin(\Delta\theta) \le 75\text{ m}$. Kendaraan **berlawanan arah otomatis menerima `CLEAR` (8-LED full hijau — Bebas Alarm Palsu)**.
+4. **Kompresi Polyline & Sliding Window (Khusus ESP32):** Rute panjang dipotong per **jendela `3,8 km`** (`slicePolylineWindow`) dan disederhanakan oleh algoritma iteratif **`simplifyPolylineMax()`** (varian Douglas-Peucker berbujet tetap **maksimal `22` titik**, ambang `1,5 m`) agar muat di buffer JSON `< 1 KB` sambil menjaga tikungan $90^\circ$ tetap presisi.
+5. **TTL Auto-Expire:** Macet `20 mnt`, Hujan `30 mnt`, Halangan `45 mnt`, Genangan `60 mnt` (saat Mode Demo diskalakan **`0.05x`**), disapu berkala tiap `5 detik`.
+6. **Privacy by Design:** Portal Publik menyembunyikan koordinat, kecepatan, maupun ID unit kendaraan seluruhnya (`filter` penuh di tampilan publik).
 
 ---
 
@@ -186,7 +188,7 @@ Karena PCB berada di dalam casing akrilik dan ditenagai powerbank, **v0.3.0** me
   6. **`SW6` Hitam 2x Klik Cepat (`Soft Standby`)** & **Web Console (`Console` di kartu `Perangkat`)** sebagai bukti kontrol wireless tanpa bongkar casing.
 - **Penjelasan Lisan (Jika Ditanya Dosen):**
   - Store-and-forward NVS FIFO 50 slot (atau cabut hotspot sebentar jika mau didemokan cepat).
-  - Anti-cipratan LM393 (8 sampel, spread < 400, tahan 3 detik).
+  - Anti-cipratan LM393 (8 sampel, `spread < 800`, `ADC < 2800`, tahan 3 detik, auto-report cooldown 60 detik).
   - Hybrid Koridor 400 m saat ini vs Poligon Ruas Dinas di pengembangan selanjutnya.
 
 ### 2. Cara Menggunakan Server Teman (`plutohxm`) & Menyalakan Lokal
@@ -229,7 +231,7 @@ Karena PCB berada di dalam casing akrilik dan ditenagai powerbank, **v0.3.0** me
 5. **Kenapa sensor hujan dicolok ke GPIO 34, tidak ke GPIO 2 atau 4 saja?**  
    *Argumen:* Di ESP32, **ADC2 (GPIO 0, 2, 4, 12–15, 25–27) bentrok tidak bisa dipakai bersamaan dengan Wi-Fi**. Karena Wi-Fi menyala terus untuk MQTT, sinyal analog `AO` sensor hujan **wajib** masuk ke **ADC1 (`GPIO 32–39`)**, yaitu `GPIO 34`.
 6. **Apa itu LM393 dan kenapa pakai pin `AO` bukan `DO`?**  
-   *Argumen:* LM393 adalah IC komparator tegangan di modul hujan. Jika memakai `DO`, ambang basah hanya ditentukan putaran potensio fisik secara biner (`HIGH`/`LOW`). Dengan membaca `AO` via ADC 12-bit (`0–4095`), firmware dapat menerapkan **rata-rata 8 sampel, cek kestabilan `spread < 400`, ambang `< 2800`, dan tahan kontinu 3 detik** agar cipratan air genangan tidak memicu false alarm.
+   *Argumen:* LM393 adalah IC komparator tegangan di modul hujan. Jika memakai `DO`, ambang basah hanya ditentukan putaran potensio fisik secara biner (`HIGH`/`LOW`). Dengan membaca `AO` via ADC 12-bit (`0–4095`), firmware dapat menerapkan **rata-rata 8 sampel, cek kestabilan `spread < 800`, ambang `< 2800`, dan tahan kontinu 3 detik** sebelum otomatis mengirim laporan `HUJAN`, agar cipratan air genangan tidak memicu false alarm.
 7. **Apa fungsi kapasitor 470 µF pada rangkaian?**  
    *Argumen:* Sebagai **penyangga arus (*bulk capacitor*) & filter riak (*decoupling*)** pada jalur `5V–GND`. Mencegah ESP32 *brownout* (reset sendiri) akibat tegangan jatuh sesaat ketika Wi-Fi memancarkan data bersamaan dengan nyala 8-LED WS2812 dan buzzer, sekaligus menstabilkan sinyal warna WS2812.
 8. **Kenapa memakai 8-LED WS2812, bukan LED 5 mm biasa?**  

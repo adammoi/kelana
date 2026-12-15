@@ -23,7 +23,7 @@
   - `upstream`: `https://github.com/shawzn/kelana.git`
   - Branch aktif: **`feat/ux-contextual-tutorials`**
 - **Folder Kerja Lokal di `e:\01_KULIAH_TRI\SEMESTER 3\PBL\`:**
-  - `kelana-web/` → Server Node.js, web frontend, mirror bersih `firmware/`, mirror bersih `kelana-remotion/`, dan `GEMINI.md`.
+  - `kelana-web/` → Server Node.js, web frontend, mirror bersih `firmware/`, mirror bersih `kelana-remotion/`, `docs/ALGORITMA_KELANA.md`, dan `GEMINI.md`.
   - `kelana/firmware/` → Folder build PlatformIO utama (memiliki `include/secrets.h` lokal yang **wajib tetap di-gitignore**).
   - `kelana-remotion/` → Workspace lokal Remotion 3D + preview PNG di `out/`.
   - `BRIEFING_PRODUCT_KNOWLEDGE_KELANA.md` → Panduan presentasi, detail komponen/library, Q&A dosen, dan agenda briefing tim.
@@ -42,7 +42,7 @@
 - **Device ID Otomatis:** `kl-xxxxxx` dari 3 byte terakhir MAC eFuse (`WiFi.macAddress`). Tidak bentrok antar ESP32 & permanen saat flash ulang.
 - **Pinout & Threshold (`firmware/include/config.h`):**
   - GPS u-blox NEO-6M: UART2 `GPIO 16/17` (`9600` bps).
-  - Sensor Hujan LM393 (`AO`): **ADC1 `GPIO 34`** (`RAIN_ADC_THRESHOLD < 2800`, 8 sampel, spread `< 400`, tahan `3s`).
+  - Sensor Hujan LM393 (`AO`): **ADC1 `GPIO 34`** (`RAIN_ADC_THRESHOLD < 2800`, 8 sampel, spread `< 800`, tahan `3s`, auto-report `HUJAN` cooldown `60s`).
   - Tombol (`INPUT_PULLUP`): SW1 Merah `32` (`INSIDEN/HALANGAN`), SW2 Kuning `33` (`MACET`), SW3 Biru `25` (`GENANGAN`), SW4 Putih `26` (`HUJAN`), SW5 Hijau `27` (`AMAN/CLEAR`), SW6 Hitam `14` (**1x** Mute/Unmute, **2x ≤ 380 ms** Soft Standby OFF/ON, **tahan 3 dtk** `SIM_MODE`).
   - Output: WS2812 8-LED `GPIO 18` (`WS2812_BRIGHTNESS = 40`), Active Buzzer 5V `GPIO 13`.
 - **Pola 8-LED:**
@@ -60,10 +60,10 @@
 
 ### B. Backend & Web Portal (`server/local-server.js` + `server/node-red/public/`)
 - **Stack:** Node.js murni (`http` port `1880`, SSE real-time dengan debounce 350 ms, `mqtt 5.10.1` ke Mosquitto `1883`, opsional InfluxDB v2), Leaflet.js (tile cache lokal + per-tile CDN ArcGIS fallback + `invalidateSize` otomatis), Chart.js (vendor lokal untuk mode offline).
-- **Spatial & Trust Engine:** klaster 50 m / 50°, ambang `CONFIRMED` skor `2.0` (`+1.0` device/sim, `+0.5` web, `+0.5` rain sensor), **`CLEAR` konsisten butuh `2/2` unit untuk `CONFIRMED`** (`1` klik untuk `PENDING`, progres `Clear 1/2 unit` tampil di tabel Admin), koridor peringatan `400 m` / `35°` / `75 m` cross-track (`Mode ROUTE` 8-LED vs `Mode FREE` lawan arah full hijau).
-- **Mode Pameran & Fitur Demo (`app.js v121`):**
+- **Spatial & Trust Engine (rincian rumus di `docs/ALGORITMA_KELANA.md`):** klaster Haversine 50 m / `angleDiff` 50° + running centroid, ambang `CONFIRMED` skor `2.0` (`+1.0` device/sim, `+0.5` web, `+0.5` rain sensor), **`CLEAR` konsisten butuh `2/2` unit untuk `CONFIRMED`** (`1` klik untuk `PENDING`, progres `Clear 1/2 unit` tampil di tabel Admin), koridor peringatan `400 m` / `35°` / `75 m` cross-track (`Mode ROUTE` proyeksi ortogonal 8-LED + `computeSignedTurn` vs `Mode FREE` lawan arah full hijau), kompresi rute `simplifyPolylineMax` maks 22 titik / jendela `3,8 km`.
+- **Mode Pameran & Fitur Demo (`app.js v125`):**
   - **4 Preset 1-Klik + Dropdown `Rute Demo` (mendukung Rute Custom):** `Stop & Acak Kota` (`reset` 6–8 titik Surabaya + jarak ESP32 `44 m`), `1. Uji Anti-Hoax` (konvoi `6 km/j`, jarak `30 m`), `2. Searah vs Lawan` (`~480 m`), `3. 8-LED & 4 Kategori` (`route_8led`, jarak `60 m`) di rute lurus bebas loopback **`demo_merr_pameran`** (`2.52 km`).
-  - Warna unik + badge ID singkat per unit di peta, dok `Mirror 8-LED Live`, dan kartu melayang `Perangkat` (lengkap dengan tautan cepat **`Console`** ke Web Console ESP32).
+  - Guard offline HTTP `409` mencegah kontrol perangkat offline memalsukan status online; warna unik + badge ID + alamat IP + ADC hujan tampil di dok `Mirror 8-LED Live` & kartu `Perangkat`; skor trust mentah + `+LM393` tampil di tabel & popup Panel Admin.
 
 ### C. Video Animasi 3D Pameran (`kelana-remotion/`)
 - Format: `1920×1080` (16:9), `30 fps`, `45 detik` (`1350` frame), seamless loop (`SCROLL_LUT` exact 160 unit).
@@ -102,7 +102,7 @@
 
 ## 5. Handoff / Catatan Terbaru (Gemini Web ↔ Antigravity)
 - **Status terakhir:**
-  - Firmware **`v0.3.0`** siap (Wireless Web Console port `80` untuk Live Serial Monitor & ganti Wi-Fi/MQTT ke NVS tanpa buka casing, Auto-Setup AP `KELANA-<id>`, ArduinoOTA `3232`, Remote Config MQTT `/cmd`).
-  - Web & Backend siap (per-tile CDN fallback anti-kotak-kotak, Mode Pameran 4 tombol + Rute Demo `demo_merr_pameran`/custom, Anti-Hoax konvoi `6 km/j`, verifikasi `CLEAR 2/2` konsisten untuk laporan `CONFIRMED`, tautan cepat `Console` di kartu `Perangkat`).
-  - Dokumen `BRIEFING_PRODUCT_KNOWLEDGE_KELANA.md` sudah diperbarui menyeluruh A–Z + 25 Q&A dosen.
+  - Firmware **`v0.3.0`** siap (Wireless Web Console port `80`, Auto-Setup AP `KELANA-<id>`, ArduinoOTA `3232`, Remote Config MQTT `/cmd`, dan auto-report `HUJAN` `LM393` `spread < 800` + telemetri ADC live).
+  - Web & Backend siap (per-tile CDN fallback anti-kotak-kotak, Mode Pameran 4 tombol + `demo_merr_pameran`/custom, Anti-Hoax konvoi `6 km/j`, `CLEAR 2/2` konsisten, guard offline `409`, skor trust + IP ESP32 di dok & kartu `Perangkat`).
+  - Dokumentasi lengkap tersedia di `docs/BRIEFING_PRODUCT_KNOWLEDGE_KELANA.md`, `docs/ALGORITMA_KELANA.md`, dan strategi pameran 4 dosen keliling.
 - **Instruksi untuk Gemini Web:** Jika menulis atau memperbarui dokumentasi/rencana tugas untuk Antigravity (AGY), tulis di bagian ini atau buat file `.md` di repo `kelana-web` lalu commit/push ke branch `feat/ux-contextual-tutorials`. User akan menjalankan `git pull` agar AGY membacanya langsung dari disk lokal.
