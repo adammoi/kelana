@@ -30,8 +30,9 @@
 #define RAIN_SAMPLES 8
 // Calibrated on 9x15 PCB (3.3V): Dry=4095 (spread 0), Wet=1835..2022 -> threshold 2800.
 #define RAIN_ADC_THRESHOLD 2800
-#define RAIN_ADC_MAX_SPREAD 400
+#define RAIN_ADC_MAX_SPREAD 800
 #define RAIN_WET_IS_LOW true
+#define RAIN_AUTO_REPORT_COOLDOWN_MS 60000
 
 // ---------- Alerts / UI ----------
 // Server message older than this => stale (blue). 3x moving position interval.

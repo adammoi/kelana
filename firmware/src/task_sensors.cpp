@@ -34,6 +34,10 @@ kelana::ButtonGate gGate;
 kelana::SimTrack gSim;
 
 bool gSimEnabled = false;
+bool gPrevRain = false;
+bool gRainAutoPending = false;
+bool gRainNoFixLogged = false;
+uint32_t gLastRainAutoMs = 0;
 char gCliBuf[160];
 size_t gCliLen = 0;
 
@@ -50,6 +54,7 @@ void readRainAdc(int& outAvg, int& outSpread) {
     if (v < mn) mn = v;
     if (v > mx) mx = v;
     sum += v;
+    delayMicroseconds(150);
   }
   outAvg = static_cast<int>(sum / RAIN_SAMPLES);
   outSpread = mx - mn;
@@ -355,11 +360,50 @@ void taskSensors(void* param) {
       }
     }
 
-    // 4. Sample LM393 rain sensor every 250ms
+    // 4. Sample LM393 rain sensor every 250ms & auto-report HUJAN after continuous wet hold
     if ((nowMs - lastRainMs) >= 250) {
       lastRainMs = nowMs;
       readRainAdc(snap.rainAdc, snap.rainSpread);
       snap.rain = gRain.update(snap.rainAdc, snap.rainSpread, nowMs);
+      if (!gPrevRain && snap.rain) {
+        gApp.logPrintf("[RAIN] WET confirmed (ADC=%d spread=%d)\n", snap.rainAdc, snap.rainSpread);
+        gRainAutoPending = true;
+        gRainNoFixLogged = false;
+      } else if (gPrevRain && !snap.rain) {
+        gApp.logPrintf("[RAIN] DRY (ADC=%d spread=%d)\n", snap.rainAdc, snap.rainSpread);
+        gRainAutoPending = false;
+        gRainNoFixLogged = false;
+        gLastRainAutoMs = 0;
+      }
+      gPrevRain = snap.rain;
+    }
+
+    if (gRainAutoPending && !gApp.isStandby()) {
+      if (snap.fix) {
+        if (gLastRainAutoMs == 0 || (nowMs - gLastRainAutoMs) >= RAIN_AUTO_REPORT_COOLDOWN_MS) {
+          kelana::ReportItem item{};
+          item.type = kelana::ReportType::HUJAN;
+          item.lat = snap.lat;
+          item.lon = snap.lon;
+          item.hdg = snap.hdg;
+          item.hasHdg = snap.hasHdg;
+          item.spd = snap.spd;
+          item.rain = true;
+          item.sim = snap.sim;
+          item.ts = currentEpochSec();
+          item.upMs = nowMs;
+          enqueueReport(item);
+          gApp.emitUi(UiEventKind::REPORT_OK);
+          gApp.logPrintf("[RAIN] Auto-report HUJAN queued (%.6f,%.6f ADC=%d)\n",
+                         item.lat, item.lon, snap.rainAdc);
+          gLastRainAutoMs = nowMs;
+        }
+        gRainAutoPending = false;
+      } else if (!gRainNoFixLogged) {
+        gApp.logPrintf("[RAIN] Wet confirmed (ADC=%d), menunggu GPS/SIM fix untuk kirim HUJAN\n",
+                       snap.rainAdc);
+        gRainNoFixLogged = true;
+      }
     }
 
     snap.updatedMs = nowMs;

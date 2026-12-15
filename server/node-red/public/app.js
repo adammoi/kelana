@@ -2201,7 +2201,7 @@
 
     const list = showSim ? [...phys, ...sims] : phys;
     const routeIds = Object.keys(rbSavedRoutes);
-    const sig = `${showSim}|${routeIds.join(',')}|` + JSON.stringify(list.map(d => [d.id, d.online, d.ip, d.sim_mode, d.fix, d.sat, d.rssi, d.q, Math.round(Number(d.last_spd || 0)), d.last_alert?.state, d.last_alert?.type, d.last_alert?.dist, d.last_alert?.rleds, d.last_alert?.dev_seg]));
+    const sig = `${showSim}|${routeIds.join(',')}|` + JSON.stringify(list.map(d => [d.id, d.online, d.ip, d.rain, d.rain_adc, d.sim_mode, d.fix, d.sat, d.rssi, d.q, Math.round(Number(d.last_spd || 0)), d.last_alert?.state, d.last_alert?.type, d.last_alert?.dist, d.last_alert?.rleds, d.last_alert?.dev_seg]));
     if (sig === lastDemoSig) return;
     lastDemoSig = sig;
 
@@ -2269,7 +2269,7 @@
               <span class="demo-status-pill ${d.online ? 'is-on' : 'is-off'}">${d.online ? 'Online' : 'Offline'}</span>
             </div>
           </div>
-          <div class="card-hint">${escHtml(locTxt)}${d.fw ? ` · fw ${escHtml(d.fw)}` : ''}</div>
+          <div class="card-hint">${escHtml(locTxt)}${d.fw ? ` · fw ${escHtml(d.fw)}` : ''}${isPhys && d.rain_adc != null ? ` · ${d.rain ? `Hujan Basah (ADC ${d.rain_adc})` : `Sensor: Kering (ADC ${d.rain_adc})`}` : ''}</div>
           <div class="demo-metrics-row">
             <div class="demo-metric-cell"><span>GPS</span><strong>${escHtml(gpsTxt)}</strong></div>
             <div class="demo-metric-cell"><span>Laju</span><strong>${escHtml(spdTxt)}</strong></div>

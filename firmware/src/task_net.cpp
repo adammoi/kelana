@@ -75,7 +75,7 @@ pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;height:260px
 <script>
 let paused=false,prefilled=false;
 async function pollStatus(){try{const r=await fetch('/status.json');if(!r.ok)return;const d=await r.json();
-document.getElementById('st').innerHTML=`<div class="kv"><b>Device</b>${d.id} (v${d.fw})</div><div class="kv"><b>Wi-Fi</b>${d.wifi?d.ip+' ('+d.rssi+' dBm)':'Putus'}${d.ap?' + AP 192.168.4.1':''}</div><div class="kv"><b>MQTT</b>${d.mqtt?'Terhubung':'Terputus'} (${d.host}:${d.port})</div><div class="kv"><b>GPS / Antre</b>${d.sim?'SIM':(d.fix?'Fix '+d.sat:'No Fix '+d.sat)} · q=${d.q}</div>`;
+document.getElementById('st').innerHTML=`<div class="kv"><b>Device</b>${d.id} (v${d.fw})</div><div class="kv"><b>Wi-Fi</b>${d.wifi?d.ip+' ('+d.rssi+' dBm)':'Putus'}${d.ap?' + AP 192.168.4.1':''}</div><div class="kv"><b>MQTT</b>${d.mqtt?'Terhubung':'Terputus'} (${d.host}:${d.port})</div><div class="kv"><b>GPS / Antre</b>${d.sim?'SIM':(d.fix?'Fix '+d.sat:'No Fix '+d.sat)} · q=${d.q}</div><div class="kv"><b>Sensor Hujan</b>${d.rain?'BASAH':'Kering'} (ADC ${d.radc})</div>`;
 if(!prefilled){prefilled=true;ssid.value=d.ssid||'';host.value=d.host||'';port.value=d.port||1883;}}catch{}}
 async function pollLogs(force){if(paused&&!force)return;try{const r=await fetch('/logs');if(!r.ok)return;const el=document.getElementById('logs');const atBot=el.scrollTop+el.clientHeight>=el.scrollHeight-24;el.textContent=await r.text();if(atBot)el.scrollTop=el.scrollHeight;}catch{}}
 async function act(u,lbl){const m=document.getElementById('msg');try{const r=await fetch(u,{method:'POST'});m.textContent=r.ok?lbl+' terkirim.':'Gagal '+lbl;setTimeout(pollStatus,600);}catch{m.textContent='Koneksi terputus saat '+lbl;}}
@@ -248,11 +248,12 @@ void configureMqttClient() {
 
 void publishStatus(const PosSnapshot& pos, uint32_t nowMs) {
   if (!gMqtt.connected()) return;
-  char payload[256];
+  char payload[288];
   snprintf(payload, sizeof(payload),
-           "{\"v\":1,\"online\":true,\"rssi\":%d,\"fw\":\"%s\",\"ip\":\"%s\",\"q\":%u,\"dropped\":%u,\"sat\":%u,\"sim\":%s,\"up\":%lu}",
+           "{\"v\":1,\"online\":true,\"rssi\":%d,\"fw\":\"%s\",\"ip\":\"%s\",\"rain\":%s,\"radc\":%d,\"q\":%u,\"dropped\":%u,\"sat\":%u,\"sim\":%s,\"up\":%lu}",
            WiFi.RSSI(), KELANA_FW_VERSION,
            WiFi.localIP().toString().c_str(),
+           pos.rain ? "true" : "false", pos.rainAdc,
            static_cast<unsigned>(gOfflineQ.size()),
            static_cast<unsigned>(gOfflineQ.dropped()),
            static_cast<unsigned>(pos.sat),
@@ -490,11 +491,11 @@ void setupWebConsole() {
   });
   gWeb.on("/status.json", HTTP_GET, []() {
     const PosSnapshot p = gApp.readPos();
-    char buf[384];
+    char buf[420];
     snprintf(buf, sizeof(buf),
              "{\"id\":\"%s\",\"fw\":\"%s\",\"wifi\":%s,\"ip\":\"%s\",\"rssi\":%d,\"ap\":%s,"
              "\"ssid\":\"%s\",\"mqtt\":%s,\"host\":\"%s\",\"port\":%u,\"fix\":%s,\"sat\":%u,"
-             "\"sim\":%s,\"q\":%u,\"heap\":%lu}",
+             "\"sim\":%s,\"rain\":%s,\"radc\":%d,\"rspr\":%d,\"q\":%u,\"heap\":%lu}",
              sDeviceId, KELANA_FW_VERSION,
              WiFi.status() == WL_CONNECTED ? "true" : "false",
              WiFi.localIP().toString().c_str(),
@@ -505,6 +506,7 @@ void setupWebConsole() {
              sMqttHost, static_cast<unsigned>(sMqttPort),
              p.fix ? "true" : "false", static_cast<unsigned>(p.sat),
              p.sim ? "true" : "false",
+             p.rain ? "true" : "false", p.rainAdc, p.rainSpread,
              static_cast<unsigned>(gOfflineQ.size()),
              static_cast<unsigned long>(ESP.getFreeHeap()));
     gWeb.send(200, "application/json", buf);
