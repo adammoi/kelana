@@ -2230,7 +2230,11 @@
       const consoleBtn = isPhys && d.ip ? `<a class="btn-preset-sm" style="text-decoration:none;display:inline-flex;align-items:center;" href="http://${escHtml(d.ip)}/" target="_blank" rel="noopener">Console</a>` : '';
       const ledDots = ledInfo.leds.map(px => `<div class="led-px ${px.cls}" style="background:${px.bg};" title="${escHtml(px.tip)}">${px.num}</div>`).join('');
 
-      const controlsHtml = isPhys ? `
+      const controlsHtml = !isPhys
+        ? `<div class="card-hint">Unit sim (baca saja).</div>`
+        : (!d.online
+            ? `<div class="card-hint">Perangkat offline (LED ungu). Hubungkan Wi-Fi/MQTT untuk mengontrol.</div>`
+            : `
         <div class="demo-ctrl-block">
           <span class="demo-ctrl-label">Mode &amp; Laju</span>
           <div class="demo-ctrl-row">
@@ -2253,7 +2257,7 @@
             <button type="button" class="btn-preset-sm" data-demo-cmd="test_alert" data-alert-type="HUJAN" data-dev="${escHtml(d.id)}">Hujan</button>
             <button type="button" class="btn-preset-sm" data-demo-cmd="test_clear" data-dev="${escHtml(d.id)}">Aman</button>
           </div>
-        </div>` : `<div class="card-hint">Unit sim (baca saja).</div>`;
+        </div>`);
 
       return `
         <article class="demo-unit-card glass-card" style="border-left:4px solid ${devColor};">
@@ -2313,8 +2317,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      const d = res.ok ? await res.json().catch(() => null) : null;
-      if (!d || !d.ok) {
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d || !d.ok) {
         showDemoFeedback(d?.error || `Gagal kirim ke ${devId}.`, true);
         return;
       }

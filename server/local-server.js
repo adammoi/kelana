@@ -763,8 +763,7 @@ function sendPhysicalCmd(devId, trackName, pts, speedKmh = 24, startM = 0) {
   const startHdg = compact.length >= 2
     ? Math.round(bearingDeg(compact[0][0], compact[0][1], compact[1][0], compact[1][1]))
     : 180;
-  if (dev && compact.length >= 1) {
-    dev.online = true;
+  if (dev && dev.online && compact.length >= 1) {
     dev.sim_mode = true;
     dev.fix = true;
     dev.last_lat = compact[0][0];
@@ -1641,6 +1640,9 @@ const server = http.createServer(async (req, res) => {
     const b = await readJsonBody(req);
     const action = String(b.action || '');
     const dev = devices.get(devId);
+    if (!dev || !dev.online) {
+      return sendJson(res, 409, { ok: false, error: `${devId} sedang offline (Wi-Fi/MQTT terputus).` });
+    }
     const now = Date.now();
     if (action === 'sim_on' || action === 'sim_off') {
       const enable = action === 'sim_on';
